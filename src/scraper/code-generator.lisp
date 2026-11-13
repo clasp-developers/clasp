@@ -1,7 +1,7 @@
 (in-package :cscrape)
 
-(define-constant *batch-classes* 3)
-(defparameter *function-partitions* 3)
+(define-constant +batch-classes+ 3)
+(define-constant +function-partitions+ 3)
 
 (define-constant +root-dummy-class+ "RootClass" :test 'equal)
 
@@ -243,14 +243,14 @@
                        tags-data-ht)))))
 
 (defun generate-expose-methods (stream sorted-classes)
-  (let ((partitions (partition-list sorted-classes *batch-classes*)))
+  (let ((partitions (partition-list sorted-classes +batch-classes+)))
     (loop for partition in partitions
           for batch-num from 1
           do (generate-expose-methods-batch stream partition batch-num))))
 
 (defun generate-code-for-init-functions (all-functions)
   (declare (optimize (speed 3)))
-  (let ((partitions (partition-list all-functions *function-partitions*))
+  (let ((partitions (partition-list all-functions +function-partitions+))
         (index 0))
     (with-output-to-string (sout)
       (loop for functions in partitions

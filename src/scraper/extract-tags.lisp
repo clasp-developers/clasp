@@ -11,6 +11,7 @@
    (buffer-pathname :initarg :buffer-pathname :accessor buffer-pathname)
    (buffer-stream :initarg :buffer-stream :accessor buffer-stream))
   (:documentation "Store the entire contents of a preprocessed file in memory along with a stream on the buffer and its original file name"))
+(declaim (ftype (function (t) simple-string) buffer))
 
 (defun buffer-stream-file-position (bufs &optional new-pos)
   "* Arguments

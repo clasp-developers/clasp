@@ -1,6 +1,6 @@
 (in-package :cscrape)
 
-(defun process-all-sif-files (app-config clasp-home-path sif-files &key use-precise)
+(defun process-all-sif-files (app-config sif-files &key use-precise)
   (declare (optimize debug))
   (format t "process-all-sif-files: ~s~%" sif-files)
   (format t "Interpreting tags~%")
@@ -35,4 +35,4 @@
   (assert sif-files)
   (let ((*clasp-code* clasp-code-path)
         (*clasp-sys* clasp-sys-path))
-    (process-all-sif-files config clasp-code-path sif-files :use-precise use-precise)))
+    (process-all-sif-files config sif-files :use-precise use-precise)))

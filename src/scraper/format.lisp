@@ -7,18 +7,11 @@
    (name% :initform nil :initarg :name :accessor name%)))
 
 (defun make-function-method-name (&key source package class name)
-  (let ((slash (position #\/ name)))
-    ;; I'm going to allow slashes in function names
-    #+(or)(when (and slash
-                     (< 0 slash (1- (length name)))
-                     (string/= name "STRING/=")
-                     (string/= name "CHAR/="))
-            (error "The name ~s contains a slash" name))
-    (make-instance 'function-method-name
-                   :source source
-                   :package package
-                   :class class
-                   :name name)))
+  (make-instance 'function-method-name
+    :source source
+    :package package
+    :class class
+    :name name))
 
 (defmethod print-object ((obj function-method-name) stream)
   (print-unreadable-object (obj stream :type t)

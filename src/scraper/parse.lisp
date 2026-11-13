@@ -204,7 +204,7 @@ if there were an empty string between them."
 Split a C++ parameter specification string like \"const string &b\" into (values \"const string &\" \"b\") pair.
 Trim whitespace from each member of the pair.
 Rudimentarily detects and skips initializers."
-  (declare (optimize (speed 3)))
+  (declare (optimize (speed 3)) (type string type-name))
   (let ((name-end (position-if-not #'whitespace-char-p type-name
                                    :end (or (position #\= type-name :from-end t)
                                             (length type-name))
