@@ -60,16 +60,12 @@ class Ephemeron;
 //
 //
 namespace core {
-class KeyValuePair;
 class KeywordArgument;
 class RequiredArgument;
 class SymbolClassHolderPair;
 class SymbolStorage;
-class DynamicBinding;
 class AuxArgument;
 class OptionalArgument;
-class CacheRecord;
-class ExceptionEntry;
 }; // namespace core
 namespace asttooling {
 class DerivableSyntaxOnlyAction;
