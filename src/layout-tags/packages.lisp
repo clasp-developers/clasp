@@ -1,7 +1,7 @@
-;;; This defines the shared subset of the TAGS and CSCRAPE packages that
-;;; clasp-analyzer needs. clasp-scraper's own packages.lisp (loaded afterward,
-;;; since clasp-scraper depends on this system) extends both packages further
-;;; with its own C++-macro-tag classes and utility exports.
+;;; This defines the shared subset of the TAGS package that clasp-analyzer
+;;; needs. clasp-scraper's own packages.lisp (loaded afterward, since
+;;; clasp-scraper depends on this system) extends TAGS further with its own
+;;; C++-macro-tag classes.
 
 (defpackage "TAGS"
   (:use :cl)
@@ -15,6 +15,8 @@
    #:character-offset%
    #:forwards-tag
    #:forwards%
+   #:write-sif-file
+   #:read-sif-file
    ;; Static analyzer (GC layout) tags
    #:variable-bit-array0 #:integral-value #:field-names
    #:end-field-names #:length-field-names
@@ -30,9 +32,3 @@
    #:bitunit-container-kind #:bitwidth
    #:templated-kind
    #:contains))
-
-(defpackage "CSCRAPE"
-  (:use :cl)
-  (:export
-   #:write-sif-file
-   #:read-sif-file))

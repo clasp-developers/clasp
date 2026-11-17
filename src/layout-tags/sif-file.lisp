@@ -1,4 +1,4 @@
-(in-package :cscrape)
+(in-package :tags)
 
 ;;; ---------------------------------------------------------------------------
 ;;; Writer.  Each record is emitted as a plain Common Lisp s-expression:

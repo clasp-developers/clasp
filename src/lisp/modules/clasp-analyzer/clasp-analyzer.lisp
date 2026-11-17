@@ -2766,7 +2766,7 @@ Pointers to these objects are fixed in the scanner or they must be roots."
                                   (cond ((< da db) t)
                                         ((> da db) nil)
                                         (t (string< (stamp-key a) (stamp-key b)))))))))
-    (cscrape:write-sif-file (list* (tag-for-namespace-names (analysis-forwards analysis))
+    (tags:write-sif-file (list* (tag-for-namespace-names (analysis-forwards analysis))
                                    ;; Each species-tags emitter now returns either a one-element
                                    ;; list (a kind-tag with its inner records nested under :contains)
                                    ;; or nil (for abstract-species stamps, whose default tags fn is

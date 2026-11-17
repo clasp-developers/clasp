@@ -1,37 +1,50 @@
-;;; TAGS and CSCRAPE are created (with a shared base subset) by the
-;;; clasp-layout-tags system, which this system depends on -- see
-;;; src/layout-tags/packages.lisp.  This file extends those same two
-;;; packages with clasp-scraper's own C++-macro-tag classes and utility
-;;; exports.
+;;; TAGS is created (with a shared base subset) by the clasp-layout-tags
+;;; system, which this system depends on -- see src/layout-tags/packages.lisp.
+;;; This file extends TAGS with clasp-scraper's own C++-macro-tag classes and
+;;; utility exports, and defines CSCRAPE itself -- clasp-scraper's own package.
 
-(in-package "CSCRAPE")
+;;; Extending TAGS uses plain EXPORT rather than a second DEFPACKAGE:
+;;; DEFPACKAGE treats its :export list as the complete specification of a
+;;; package's exports, so a second call that omits clasp-layout-tags' own
+;;; exports (#:tag, #:source-tag, #:forwards-tag, #:write-sif-file/
+;;; #:read-sif-file, #:file%/#:line%/#:character-offset%,
+;;; #:identifier/#:source-pos, the static-analyzer tag exports) would trigger
+;;; SBCL's package-variance warning.  Plain EXPORT calls are purely additive
+;;; and have no such "complete specification" semantics.
 
-(import '(alexandria:define-constant alexandria:starts-with-subseq))
-
-(export '(+begin-tag+
-          +end-tag+
-          buffer-stream
-          buffer
-          search-for-element
-          skip-char
-          search-for-character
-          search-for-whitespace
-          read-string-to-character
-          read-string-to-white-space
-          next-tag-name
-          read-string-to-tag
-          gather-source-files
-          generate-sif
-          generate-headers
-          extract-function-name-from-signature
-          maybe-remove-one-prefix-from-start
-          extract-class-method-name-from-signature
-          extract-method-name-from-signature
-          extract-method-name-from-pointer
-          packaged-class-name
-          extract-function-name-from-pointer
-          magic-name
-          lispify-symbol-name))
+(defpackage "CSCRAPE"
+  (:use :cl)
+  (:import-from #:alexandria
+                #:define-constant
+                #:starts-with-subseq)
+  (:import-from #:tags
+                #:write-sif-file
+                #:read-sif-file)
+  (:export
+   #:+begin-tag+
+   #:+end-tag+
+   #:buffer-stream
+   #:buffer
+   #:search-for-element
+   #:skip-char
+   #:search-for-character
+   #:search-for-whitespace
+   #:read-string-to-character
+   #:read-string-to-white-space
+   #:next-tag-name
+   #:read-string-to-tag
+   #:gather-source-files
+   #:generate-sif
+   #:generate-headers
+   #:extract-function-name-from-signature
+   #:maybe-remove-one-prefix-from-start
+   #:extract-class-method-name-from-signature
+   #:extract-method-name-from-signature
+   #:extract-method-name-from-pointer
+   #:packaged-class-name
+   #:extract-function-name-from-pointer
+   #:magic-name
+   #:lispify-symbol-name))
 
 (in-package "TAGS")
 
