@@ -18,12 +18,8 @@
   ((begin-tag :initarg :begin-tag)
    (handler-code :initarg :handler-code :accessor handler-code)))
 
-(defclass tags:tag ()
-  ((file% :initarg :file% :reader tags:file%)
-   (line% :initarg :line% :reader tags:line%)))
-
-(defclass tags:source-tag (tag)
-  ((character-offset% :initform nil :initarg :character-offset% :accessor tags:character-offset%)))
+;; TAGS:TAG and TAGS:SOURCE-TAG are defined by clasp-layout-tags (see
+;; src/layout-tags/tags.lisp); clasp-scraper depends on that system.
 
 (defclass tags:cl-pregcstartup-tag (source-tag)
   ((character-offset% :initform nil :initarg :character-offset% :accessor tags:character-offset%)
@@ -41,8 +37,9 @@
   ((character-offset% :initform nil :initarg :character-offset% :accessor tags:character-offset%)
    (signature-text% :initform nil :initarg :signature-text% :accessor signature-text%)))
 
-(defclass tags:forwards-tag (tag)
-  ((forwards% :initarg :forwards% :accessor forwards%)))
+;; TAGS:FORWARDS-TAG is also defined by clasp-layout-tags -- it's produced
+;; only by clasp-analyzer, never by this scraper's own macro scan, but the
+;; code generator consumes it alongside everything below.
 
 (defclass tags:gc-managed-type-tag (tag)
   ((c++type% :initform nil :initarg :c++type% :accessor c++type%)))
@@ -201,78 +198,11 @@
    (package% :initarg :package% :reader tags:package%)
    (package-str% :initarg :package-str% :reader tags:package-str%)))
 
-;;; static analyzer tags
-
-;; Inner records used to carry :offset-base-ctype, which is always the
-;; same as their parent kind-tag's :stamp-key.  Now nested under
-;; :contains, the parent is implicit; consumers fetch the base ctype
-;; from (tags:stamp-key (tag% kind)) instead.
-
-(defclass tags:variable-bit-array0 (tag)
-  ((integral-value :initarg :integral-value :reader integral-value)
-   (field-names :initarg :field-names :reader field-names)))
-
-(defclass tags:variable-array0 (tag)
-  ((field-names :initarg :field-names :reader field-names)))
-
-(defclass tags:variable-capacity (tag)
-  ((ctype :initarg :ctype :reader ctype)
-   (length-field-names :initarg :length-field-names :reader length-field-names)
-   (end-field-names :initarg :end-field-names :reader end-field-names)))
-
-(defclass tags:variable-field (tag)
-  ((offset-type-cxx-identifier :initarg :offset-type-cxx-identifier
-                               :reader offset-type-cxx-identifier)
-   #+(or)(ctype-key :initarg :ctype-key :reader ctype-key)
-   (fixup-ctype-offset-type-key :initarg :fixup-ctype-offset-type-key
-                                :reader fixup-ctype-offset-type-key)
-   (fixup-ctype-key :initarg :fixup-ctype-key :reader fixup-ctype-key)
-   (layout-offset-field-names :initarg :layout-offset-field-names
-                              :reader layout-offset-field-names)))
-
-(defclass tags:variable-field-only (tag)
-  ((offset-type-cxx-identifier :initarg :offset-type-cxx-identifier
-                               :reader offset-type-cxx-identifier)
-   (fixup-type :initarg :fixup-type :reader fixup-type)))
-
-(defclass tags:fixed-field (tag)
-  ((offset-type-cxx-identifier :initarg :offset-type-cxx-identifier
-                               :reader offset-type-cxx-identifier)
-   (offset-ctype :initarg :offset-ctype :reader offset-ctype)
-   (layout-offset-field-names :initarg :layout-offset-field-names
-                              :reader layout-offset-field-names)))
-
-(defclass kind-tag (tag)
-  ((stamp-name :initarg :stamp-name
-               :reader stamp-name)
-   (stamp-key :initarg :stamp-key
-              :reader stamp-key)
-   (parent-class :initarg :parent-class
-                 :reader parent-class)
-   (lisp-class-base :initarg :lisp-class-base
-                    :initform nil
-                    :reader lisp-class-base)
-   (root-class :initarg :root-class
-               :reader root-class)
-   (stamp-wtag :initarg :stamp-wtag
-               :reader stamp-wtag)
-   (definition-data :initarg :definition-data
-                    :reader definition-data)
-   ;; Inner records (fixed-field, variable-*) used to be sibling
-   ;; top-level tags whose ownership was implicit via the most-recent
-   ;; kind-tag in the stream.  They are now nested explicitly.
-   (contains :initarg :contains
-             :initform '()
-             :accessor tags:contains)))
-
-(defclass tags:class-kind (kind-tag) ())
-
-(defclass tags:container-kind (kind-tag) ())
-
-(defclass tags:bitunit-container-kind (kind-tag)
-  ((bitwidth :initarg :bitwidth :reader bitwidth)))
-
-(defclass tags:templated-kind (kind-tag) ())
+;;; The static analyzer (GC layout) tags -- KIND-TAG and its subclasses
+;;; CLASS-KIND/CONTAINER-KIND/BITUNIT-CONTAINER-KIND/TEMPLATED-KIND, and the
+;;; FIXED-FIELD/VARIABLE-* records nested inside them -- are defined by
+;;; clasp-layout-tags (src/layout-tags/tags.lisp), not here.  This scraper
+;;; only interprets them (see interpret-tags.lisp); it never constructs them.
 
 ;;;
 
@@ -451,13 +381,10 @@
   (let ((tag-class-symbol (class-name (class-of tag))))
     (gethash tag-class-symbol *tag-codes*)))
 
-(defgeneric tags:identifier (tag))
-(defmethod identifier ((tag t)) "")
+;; TAGS:IDENTIFIER and TAGS:SOURCE-POS (with a default T/TAG method) are
+;; defined by clasp-layout-tags; this just adds a more specific method for
+;; our own LISP-CLASS-TAG.
 (defmethod identifier ((tag lisp-class-tag))
   "* Description
 Return the name of the class for the tag."
   (name% tag))
-
-(defgeneric tags:source-pos (tag))
-(defmethod source-pos ((tag tag))
-  (format nil "~a:~d" (file% tag) (line% tag)))

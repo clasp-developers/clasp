@@ -4,7 +4,8 @@
                #:closer-mop
                #:eclector
                #:esrap
-               #:ninja)
+               #:ninja
+               #:clasp-layout-tags)
   :serial t
   :components ((:file "packages")
                (:file "foundation")
