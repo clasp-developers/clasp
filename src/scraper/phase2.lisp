@@ -1,4 +1,4 @@
-(in-package :scraper2)
+(in-package :cscrape)
 
 ;;; ---------------------------------------------------------------------------
 ;;; Phase 2: merge every file's FILE-UNIT (plus, optionally, the separate
@@ -60,7 +60,7 @@
 
 (defun merge-package-to-create (ptc state)
   (pushnew ptc (p2-packages-to-create state)
-           :test #'string= :key #'cscrape::name%))
+           :test #'string= :key #'name%))
 
 (defun merge-analyzer-tag (tag state)
   "Fold one top-level tag from the static analyzer's raw .sif into the global
@@ -69,31 +69,31 @@ src/scraper/interpret-tags.lisp (reused unchanged)."
   (etypecase tag
     (tags:forwards-tag (push tag (p2-forwards state)))
     ((or tags:class-kind tags:templated-kind)
-     (cscrape::interpret-kind-tag tag (cscrape::make-tag-interpreter-state) (p2-classes state)))
+     (interpret-kind-tag tag (make-tag-interpreter-state) (p2-classes state)))
     ((or tags:container-kind tags:bitunit-container-kind)
-     (cscrape::interpret-kind-tag tag (cscrape::make-tag-interpreter-state) (p2-gc-managed-types state)))))
+     (interpret-kind-tag tag (make-tag-interpreter-state) (p2-gc-managed-types state)))))
 
 (defun merge-class (pc state)
   (let* ((tag (pc-primary-tag pc))
          (namespace-tag (pc-namespace-tag pc))
-         (class-key (cscrape::make-class-key namespace-tag (tags:name% tag)))
+         (class-key (make-class-key namespace-tag (tags:name% tag)))
          (existing (gethash class-key (p2-classes state)))
          (meta-class (tags:maybe-meta-class namespace-tag (pc-meta-class-tag pc)))
          (docstring (tags:maybe-docstring (pc-docstring-tag pc)))
          (docstring-long (tags:maybe-docstring-long (pc-docstring-long-tag pc)))
-         (base (cscrape::make-class-key namespace-tag (tags:base% tag)))
-         (lisp-name (cscrape::lispify-class-name tag (p2-packages state)))
+         (base (make-class-key namespace-tag (tags:base% tag)))
+         (lisp-name (lispify-class-name tag (p2-packages state)))
          (external (typep tag 'tags:lisp-external-class-tag)))
     (if existing
-        (when (typep existing 'cscrape::kind)
-          (change-class existing (if external 'cscrape::exposed-external-class-kind
-                                      'cscrape::exposed-internal-class-kind)
+        (when (typep existing 'kind)
+          (change-class existing (if external 'exposed-external-class-kind
+                                      'exposed-internal-class-kind)
                         :file% (tags:file% tag) :line% (tags:line% tag)
                         :package% (tags:package% tag) :character-offset% (tags:character-offset% tag)
                         :meta-class% meta-class :docstring% docstring :docstring-long% docstring-long
                         :base% base :class-key% class-key :lisp-name% lisp-name :class-tag% tag))
         (setf (gethash class-key (p2-classes state))
-              (make-instance (if external 'cscrape::exposed-external-class 'cscrape::exposed-internal-class)
+              (make-instance (if external 'exposed-external-class 'exposed-internal-class)
                              :file% (tags:file% tag) :line% (tags:line% tag)
                              :package% (tags:package% tag) :character-offset% (tags:character-offset% tag)
                              :meta-class% meta-class :docstring% docstring :docstring-long% docstring-long
@@ -108,18 +108,18 @@ pushnew by lisp-name, not a plain push.  GETTER/SETTER are the class's
 METHODS%/CLASS-METHODS% accessor and its SETF function."
   (let ((class (gethash class-key (p2-classes state))))
     (unless class (error "Couldn't find class ~a for method ~a" class-key obj))
-    (setf (cscrape::class% obj) class)
-    (let* ((key (cscrape::function-method-name-key (cscrape::lisp-name% obj)))
+    (setf (class% obj) class)
+    (let* ((key (function-method-name-key (lisp-name% obj)))
            (existing (funcall getter class)))
       (unless (find key existing :test #'string=
-                    :key (lambda (o) (cscrape::function-method-name-key (cscrape::lisp-name% o))))
+                    :key (lambda (o) (function-method-name-key (lisp-name% o))))
         (funcall setter (cons obj existing) class)))))
 
 (defun merge-function-into (obj state)
   "Dedup-merge an already fully-resolved function/setf-function object into
 the right global list, the same pushnew-by-lisp-name way as methods."
-  (flet ((key (o) (cscrape::function-method-name-key (cscrape::lisp-name% o))))
-    (if (typep obj 'cscrape::expose-defun-setf)
+  (flet ((key (o) (function-method-name-key (lisp-name% o))))
+    (if (typep obj 'expose-defun-setf)
         (pushnew obj (p2-setf-functions state) :test #'string= :key #'key)
         (pushnew obj (p2-functions state) :test #'string= :key #'key))))
 
@@ -137,11 +137,11 @@ the right global list, the same pushnew-by-lisp-name way as methods."
          (lisp-name (tags:lisp-name% tag))
          (exported (typep tag 'tags:symbol-external-tag))
          (shadow (typep tag 'tags:symbol-shadow-external-tag))
-         (symbol (make-instance 'cscrape::expose-symbol
+         (symbol (make-instance 'expose-symbol
                   :lisp-name% lisp-name :c++-name% c++-name :namespace% namespace :package% package
                   :package-str% (gethash package (p2-packages state))
                   :exported% exported :shadow% shadow)))
-    (cscrape::check-symbol-against-previous symbol (p2-previous-symbols state))
+    (check-symbol-against-previous symbol (p2-previous-symbols state))
     (push symbol (p2-symbols state))))
 
 (defun merge-units (units &optional analyzer-tags)
@@ -165,10 +165,10 @@ unchanged legacy format, read with CSCRAPE:READ-SIF-FILE).  Returns the same
     (dolist (unit units)
       (dolist (entry (unit-methods unit))
         (merge-method-into (first entry) (second entry)
-                            #'cscrape::methods% #'(setf cscrape::methods%) state))
+                            #'methods% #'(setf methods%) state))
       (dolist (entry (unit-class-methods unit))
         (merge-method-into (first entry) (second entry)
-                            #'cscrape::class-methods% #'(setf cscrape::class-methods%) state)))
+                            #'class-methods% #'(setf class-methods%) state)))
     ;; 5. functions and symbols
     (dolist (unit units)
       (dolist (f (unit-functions unit)) (merge-function-into f state))
@@ -176,23 +176,23 @@ unchanged legacy format, read with CSCRAPE:READ-SIF-FILE).  Returns the same
     ;; 6. everything else: order-independent dedup-merges
     (dolist (unit units)
       (dolist (e (unit-enums unit))
-        (pushnew e (p2-enums state) :test #'string= :key (lambda (x) (cscrape::symbol% (cscrape::begin-enum% x)))))
+        (pushnew e (p2-enums state) :test #'string= :key (lambda (x) (symbol% (begin-enum% x)))))
       (dolist (gmt (unit-gc-managed-types unit))
-        (unless (gethash (cscrape::c++type% gmt) (p2-gc-managed-types state))
-          (setf (gethash (cscrape::c++type% gmt) (p2-gc-managed-types state)) gmt)))
+        (unless (gethash (c++type% gmt) (p2-gc-managed-types state))
+          (setf (gethash (c++type% gmt) (p2-gc-managed-types state)) gmt)))
       (dolist (x (unit-pregcstartups unit))
-        (pushnew x (p2-pregcstartups state) :test #'string= :key #'cscrape::function-name%))
+        (pushnew x (p2-pregcstartups state) :test #'string= :key #'function-name%))
       (dolist (x (unit-initializers unit))
-        (pushnew x (p2-initializers state) :test #'string= :key #'cscrape::function-name%))
+        (pushnew x (p2-initializers state) :test #'string= :key #'function-name%))
       (dolist (x (unit-exposes unit))
-        (pushnew x (p2-exposes state) :test #'string= :key #'cscrape::function-name%))
+        (pushnew x (p2-exposes state) :test #'string= :key #'function-name%))
       (dolist (x (unit-terminators unit))
-        (pushnew x (p2-terminators state) :test #'string= :key #'cscrape::function-name%))
+        (pushnew x (p2-terminators state) :test #'string= :key #'function-name%))
       (dolist (x (unit-forwards unit)) (push x (p2-forwards state))))
     ;; 7. final global passes, reused unchanged from interpret-tags.lisp
-    (cscrape::calculate-class-stamps-and-flags (p2-classes state) (p2-gc-managed-types state))
-    (cscrape::resolve-base-and-meta-classes (p2-classes state))
-    (values (cscrape::order-packages-by-use (p2-packages-to-create state))
+    (calculate-class-stamps-and-flags (p2-classes state) (p2-gc-managed-types state))
+    (resolve-base-and-meta-classes (p2-classes state))
+    (values (order-packages-by-use (p2-packages-to-create state))
             (p2-functions state)
             (p2-setf-functions state)
             (p2-symbols state)

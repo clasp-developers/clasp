@@ -1,4 +1,4 @@
-(in-package :scraper2)
+(in-package :cscrape)
 
 ;;; ---------------------------------------------------------------------------
 ;;; Phase 1: interpret one file's flat tag list into a FILE-UNIT.
@@ -91,7 +91,7 @@
   (setf (gethash (tags:namespace% tag) (p1-packages state)) (tags:package-str% tag))
   (setf (gethash (tags:package% tag) (p1-packages state)) (tags:package-str% tag))
   (setf (gethash (tags:package-str% tag) (p1-packages state)) (tags:package-str% tag))
-  (push (make-instance 'cscrape::package-to-create
+  (push (make-instance 'package-to-create
          :file% (tags:file% tag)
          :line% (tags:line% tag)
          :character-offset% (tags:character-offset% tag)
@@ -107,31 +107,31 @@
 ;;; functions / extern functions -- fully resolved locally; see pending.lisp.
 
 (defmethod interpret-tag1 ((tag tags:cl-defun-tag) state)
-  (cscrape::error-if-bad-expose-info-setup
+  (error-if-bad-expose-info-setup
    tag (p1-cur-name state) (p1-cur-lambda state) (p1-cur-declare state)
    (p1-cur-docstring state) (p1-cur-docstring-long state) (p1-cur-priority state))
   (let* ((namespace-tag (p1-cur-namespace-tag state))
          (packaged-function-name
-           (cscrape::maybe-override-name
+           (maybe-override-name
             namespace-tag (p1-cur-name state)
-            (cscrape::packaged-name namespace-tag tag (p1-packages state))
+            (packaged-name namespace-tag tag (p1-packages state))
             (p1-packages state)))
          (namespace (tags:namespace% namespace-tag))
          (signature-text (tags:signature-text% tag))
          (lambda-list (or (tags:maybe-lambda-list (p1-cur-lambda state))
-                          (cscrape::parse-lambda-list-from-signature signature-text)))
+                          (parse-lambda-list-from-signature signature-text)))
          (declare-form (tags:maybe-declare (p1-cur-declare state)))
          (docstring (tags:maybe-docstring (p1-cur-docstring state)))
          (docstring-long (tags:maybe-docstring-long (p1-cur-docstring-long state)))
          (unwind-coop (tags:maybe-unwind-coop (p1-cur-unwind-coop state)))
          (priority (tags:maybe-priority (p1-cur-priority state))))
     (multiple-value-bind (function-name full-function-name simple-function)
-        (cscrape::extract-function-name-from-signature signature-text tag)
+        (extract-function-name-from-signature signature-text tag)
       (declare (ignore function-name))
-      (cscrape::warn-unqualified-signature-types signature-text namespace tag)
-      (push (make-instance 'cscrape::expose-defun
+      (warn-unqualified-signature-types signature-text namespace tag)
+      (push (make-instance 'expose-defun
              :namespace% namespace
-             :lisp-name% (cscrape::ensure-function-method-name packaged-function-name)
+             :lisp-name% (ensure-function-method-name packaged-function-name)
              :function-name% full-function-name
              :file% (tags:file% tag) :line% (tags:line% tag) :character-offset% (tags:character-offset% tag)
              :lambda-list% lambda-list :declare% declare-form
@@ -142,31 +142,31 @@
   (reset-function-latches state))
 
 (defmethod interpret-tag1 ((tag tags:cl-defun-setf-tag) state)
-  (cscrape::error-if-bad-expose-info-setup
+  (error-if-bad-expose-info-setup
    tag (p1-cur-name state) (p1-cur-lambda state) (p1-cur-declare state)
    (p1-cur-docstring state) (p1-cur-docstring-long state) (p1-cur-priority state))
   (let* ((namespace-tag (p1-cur-namespace-tag state))
          (packaged-function-name
-           (cscrape::maybe-override-name
+           (maybe-override-name
             namespace-tag (p1-cur-name state)
-            (cscrape::packaged-name namespace-tag tag (p1-packages state))
+            (packaged-name namespace-tag tag (p1-packages state))
             (p1-packages state)))
          (namespace (tags:namespace% namespace-tag))
          (signature-text (tags:signature-text% tag))
          (lambda-list (or (tags:maybe-lambda-list (p1-cur-lambda state))
-                          (cscrape::parse-lambda-list-from-signature signature-text)))
+                          (parse-lambda-list-from-signature signature-text)))
          (declare-form (tags:maybe-declare (p1-cur-declare state)))
          (docstring (tags:maybe-docstring (p1-cur-docstring state)))
          (docstring-long (tags:maybe-docstring-long (p1-cur-docstring-long state)))
          (unwind-coop (tags:maybe-unwind-coop (p1-cur-unwind-coop state)))
          (priority (tags:maybe-priority (p1-cur-priority state))))
     (multiple-value-bind (function-name full-function-name simple-function)
-        (cscrape::extract-function-name-from-signature signature-text tag)
+        (extract-function-name-from-signature signature-text tag)
       (declare (ignore function-name))
-      (cscrape::warn-unqualified-signature-types signature-text namespace tag)
-      (push (make-instance 'cscrape::expose-defun-setf
+      (warn-unqualified-signature-types signature-text namespace tag)
+      (push (make-instance 'expose-defun-setf
              :namespace% namespace
-             :lisp-name% (cscrape::ensure-function-method-name packaged-function-name)
+             :lisp-name% (ensure-function-method-name packaged-function-name)
              :function-name% full-function-name
              :file% (tags:file% tag) :line% (tags:line% tag) :character-offset% (tags:character-offset% tag)
              :lambda-list% lambda-list :declare% declare-form
@@ -177,28 +177,28 @@
   (reset-function-latches state))
 
 (defmethod interpret-tag1 ((tag tags:cl-extern-defun-tag) state)
-  (cscrape::error-if-bad-expose-info-setup
+  (error-if-bad-expose-info-setup
    tag (p1-cur-name state) (p1-cur-lambda state) (p1-cur-declare state)
    (p1-cur-docstring state) (p1-cur-docstring-long state))
   (let* ((namespace-tag (p1-cur-namespace-tag state))
          (packaged-function-name
-           (cscrape::maybe-override-name
+           (maybe-override-name
             namespace-tag (p1-cur-name state)
-            (cscrape::packaged-name namespace-tag tag (p1-packages state))
+            (packaged-name namespace-tag tag (p1-packages state))
             (p1-packages state)))
          (pointer (string-trim " " (tags:pointer% tag)))
-         (function-name (cscrape::extract-function-name-from-pointer pointer tag))
-         (function-ptr (esrap:parse 'cscrape::function-ptr pointer))
-         (namespace (cscrape::function-ptr-namespace function-ptr))
+         (function-name (extract-function-name-from-pointer pointer tag))
+         (function-ptr (esrap:parse 'function-ptr pointer))
+         (namespace (function-ptr-namespace function-ptr))
          (lambda-list (or (tags:maybe-lambda-list (p1-cur-lambda state))
-                          (and (cscrape::function-ptr-type function-ptr)
-                               (cscrape::convert-function-ptr-to-lambda-list function-ptr))))
+                          (and (function-ptr-type function-ptr)
+                               (convert-function-ptr-to-lambda-list function-ptr))))
          (declare-form (tags:maybe-declare (p1-cur-declare state)))
          (docstring (tags:maybe-docstring (p1-cur-docstring state)))
          (docstring-long (tags:maybe-docstring-long (p1-cur-docstring-long state))))
-    (push (make-instance 'cscrape::expose-extern-defun
+    (push (make-instance 'expose-extern-defun
            :namespace% namespace
-           :lisp-name% (cscrape::ensure-function-method-name packaged-function-name)
+           :lisp-name% (ensure-function-method-name packaged-function-name)
            :function-name% function-name
            :file% (tags:file% tag) :line% (tags:line% tag) :character-offset% (tags:character-offset% tag)
            :lambda-list% lambda-list :declare% declare-form
@@ -212,31 +212,31 @@
 ;;; object phase 2 builds; see pending.lisp.  Captured as (CLASS-KEY . object).
 
 (defmethod interpret-tag1 ((tag tags:cl-defmethod-tag) state)
-  (cscrape::error-if-bad-expose-info-setup
+  (error-if-bad-expose-info-setup
    tag (p1-cur-name state) (p1-cur-lambda state) (p1-cur-declare state)
    (p1-cur-docstring state) (p1-cur-docstring-long state))
   (multiple-value-bind (tag-class-name method-name)
-      (cscrape::extract-method-name-from-signature (tags:signature-text% tag))
+      (extract-method-name-from-signature (tags:signature-text% tag))
     (let* ((namespace-tag (p1-cur-namespace-tag state))
            (class-name (or tag-class-name (tags:name% (p1-cur-class state))))
-           (class-key (cscrape::make-class-key namespace-tag class-name))
+           (class-key (make-class-key namespace-tag class-name))
            (packaged-method-name
-             (cscrape::maybe-override-name
+             (maybe-override-name
               namespace-tag (p1-cur-name state)
-              (cscrape::packaged-name namespace-tag method-name (p1-packages state))
+              (packaged-name namespace-tag method-name (p1-packages state))
               (p1-packages state)))
-           (best-lisp-name (cscrape::best-method-name class-name packaged-method-name))
+           (best-lisp-name (best-method-name class-name packaged-method-name))
            (signature-text (tags:signature-text% tag))
            (lambda-list (or (tags:maybe-lambda-list (p1-cur-lambda state))
-                            (cscrape::parse-lambda-list-from-signature signature-text :class t)))
+                            (parse-lambda-list-from-signature signature-text :class t)))
            (declare-form (tags:maybe-declare (p1-cur-declare state)))
            (docstring (tags:maybe-docstring (p1-cur-docstring state)))
            (docstring-long (tags:maybe-docstring-long (p1-cur-docstring-long state))))
       (push (list class-key
-                  (make-instance 'cscrape::expose-defmethod
+                  (make-instance 'expose-defmethod
                    :class-name% class-name
-                   :lisp-name% (cscrape::ensure-function-method-name packaged-method-name)
-                   :best-lisp-name% (cscrape::ensure-function-method-name best-lisp-name)
+                   :lisp-name% (ensure-function-method-name packaged-method-name)
+                   :best-lisp-name% (ensure-function-method-name best-lisp-name)
                    :method-name% method-name
                    :file% (tags:file% tag) :line% (tags:line% tag) :character-offset% (tags:character-offset% tag)
                    :lambda-list% lambda-list :declare% declare-form
@@ -251,28 +251,28 @@
 ;; nominal (but dead) support for it.
 
 (defmethod interpret-tag1 ((tag tags:cl-def-class-method-tag) state)
-  (cscrape::error-if-bad-expose-info-setup
+  (error-if-bad-expose-info-setup
    tag (p1-cur-name state) (p1-cur-lambda state) (p1-cur-declare state)
    (p1-cur-docstring state) (p1-cur-docstring-long state))
   (multiple-value-bind (tag-class-name method-name)
-      (cscrape::extract-class-method-name-from-signature (tags:signature-text% tag))
+      (extract-class-method-name-from-signature (tags:signature-text% tag))
     (let* ((namespace-tag (p1-cur-namespace-tag state))
            (class-name (or tag-class-name (tags:name% (p1-cur-class state))))
-           (class-key (cscrape::make-class-key namespace-tag class-name))
+           (class-key (make-class-key namespace-tag class-name))
            (packaged-method-name
-             (cscrape::maybe-override-name
+             (maybe-override-name
               namespace-tag (p1-cur-name state)
-              (cscrape::packaged-name namespace-tag method-name (p1-packages state))
+              (packaged-name namespace-tag method-name (p1-packages state))
               (p1-packages state)))
            (signature-text (tags:signature-text% tag))
            (lambda-list (or (tags:maybe-lambda-list (p1-cur-lambda state))
-                            (cscrape::parse-lambda-list-from-signature signature-text)))
+                            (parse-lambda-list-from-signature signature-text)))
            (declare-form (tags:maybe-declare (p1-cur-declare state)))
            (docstring (tags:maybe-docstring (p1-cur-docstring state)))
            (docstring-long (tags:maybe-docstring-long (p1-cur-docstring-long state))))
       (push (list class-key
-                  (make-instance 'cscrape::expose-def-class-method
-                   :lisp-name% (cscrape::ensure-function-method-name packaged-method-name)
+                  (make-instance 'expose-def-class-method
+                   :lisp-name% (ensure-function-method-name packaged-method-name)
                    :method-name% method-name
                    :file% (tags:file% tag) :line% (tags:line% tag) :character-offset% (tags:character-offset% tag)
                    :lambda-list% lambda-list :declare% declare-form
@@ -281,29 +281,29 @@
   (reset-function-latches state))
 
 (defmethod interpret-tag1 ((tag tags:cl-extern-defmethod-tag) state)
-  (cscrape::error-if-bad-expose-info-setup
+  (error-if-bad-expose-info-setup
    tag (p1-cur-name state) (p1-cur-lambda state) (p1-cur-declare state)
    (p1-cur-docstring state) (p1-cur-docstring-long state))
   (let* ((namespace-tag (p1-cur-namespace-tag state))
-         (method-name (cscrape::extract-method-name-from-pointer (tags:pointer% tag) tag))
+         (method-name (extract-method-name-from-pointer (tags:pointer% tag) tag))
          (class-name (tags:class-name% tag))
-         (class-key (cscrape::make-class-key namespace-tag class-name))
+         (class-key (make-class-key namespace-tag class-name))
          (packaged-method-name
-           (cscrape::maybe-override-name
+           (maybe-override-name
             namespace-tag (p1-cur-name state)
-            (cscrape::packaged-name namespace-tag method-name (p1-packages state))
+            (packaged-name namespace-tag method-name (p1-packages state))
             (p1-packages state)))
-         (best-lisp-name (cscrape::best-method-name class-name packaged-method-name))
+         (best-lisp-name (best-method-name class-name packaged-method-name))
          (lambda-list (or (tags:maybe-lambda-list (p1-cur-lambda state)) ""))
          (declare-form (tags:maybe-declare (p1-cur-declare state)))
          (docstring (tags:maybe-docstring (p1-cur-docstring state)))
          (docstring-long (tags:maybe-docstring-long (p1-cur-docstring-long state)))
          (pointer (tags:pointer% tag)))
     (push (list class-key
-                (make-instance 'cscrape::expose-extern-defmethod
+                (make-instance 'expose-extern-defmethod
                  :class-name% class-name
-                 :lisp-name% (cscrape::ensure-function-method-name packaged-method-name)
-                 :best-lisp-name% (cscrape::ensure-function-method-name best-lisp-name)
+                 :lisp-name% (ensure-function-method-name packaged-method-name)
+                 :best-lisp-name% (ensure-function-method-name best-lisp-name)
                  :method-name% method-name
                  :file% (tags:file% tag) :line% (tags:line% tag) :character-offset% (tags:character-offset% tag)
                  :lambda-list% lambda-list :declare% declare-form
@@ -317,12 +317,12 @@
 
 (defmethod interpret-tag1 ((tag tags:lisp-internal-class-tag) state)
   (when (p1-cur-docstring state)
-    (cscrape::error-if-bad-expose-info-setup* tag (p1-cur-docstring state)))
+    (error-if-bad-expose-info-setup* tag (p1-cur-docstring state)))
   (when (p1-cur-docstring-long state)
-    (cscrape::error-if-bad-expose-info-setup* tag (p1-cur-docstring-long state)))
-  (unless (p1-cur-namespace-tag state) (error 'cscrape::missing-namespace :tag tag))
+    (error-if-bad-expose-info-setup* tag (p1-cur-docstring-long state)))
+  (unless (p1-cur-namespace-tag state) (error 'missing-namespace :tag tag))
   (unless (string= (tags:namespace% (p1-cur-namespace-tag state)) (tags:namespace% tag))
-    (error 'cscrape::namespace-mismatch :tag tag))
+    (error 'namespace-mismatch :tag tag))
   (setf (p1-cur-class state) tag)
   (push (make-instance 'pending-class
          :primary-tag tag :namespace-tag (p1-cur-namespace-tag state)
@@ -334,12 +334,12 @@
 
 (defmethod interpret-tag1 ((tag tags:lisp-external-class-tag) state)
   (when (p1-cur-docstring state)
-    (cscrape::error-if-bad-expose-info-setup* tag (p1-cur-docstring state)))
+    (error-if-bad-expose-info-setup* tag (p1-cur-docstring state)))
   (when (p1-cur-docstring-long state)
-    (cscrape::error-if-bad-expose-info-setup* tag (p1-cur-docstring-long state)))
-  (unless (p1-cur-namespace-tag state) (error 'cscrape::missing-namespace :tag tag))
+    (error-if-bad-expose-info-setup* tag (p1-cur-docstring-long state)))
+  (unless (p1-cur-namespace-tag state) (error 'missing-namespace :tag tag))
   (unless (string= (tags:namespace% (p1-cur-namespace-tag state)) (tags:namespace% tag))
-    (error 'cscrape::namespace-mismatch :tag tag))
+    (error 'namespace-mismatch :tag tag))
   (setf (p1-cur-class state) tag)
   (push (make-instance 'pending-class
          :primary-tag tag :namespace-tag (p1-cur-namespace-tag state)
@@ -355,47 +355,47 @@
   (let ((type-key (tags:c++type% tag)))
     (unless (gethash type-key (p1-gc-managed-types state))
       (setf (gethash type-key (p1-gc-managed-types state))
-            (make-instance 'cscrape::gc-managed-type
+            (make-instance 'gc-managed-type
              :file% (tags:file% tag) :line% (tags:line% tag) :c++type% type-key)))))
 
 ;;; enums -- fully local; no packaged-name resolution is ever done for enums
 
 (defmethod interpret-tag1 ((tag tags:cl-begin-enum-tag) state)
   (when (p1-cur-begin-enum state)
-    (error 'cscrape::tag-error
+    (error 'tag-error
            :message "Unexpected CL_BEGIN_ENUM - previous CL_BEGIN_ENUM at ~a:~d"
-           :message-args (list (cscrape::file% (p1-cur-begin-enum state))
-                                (cscrape::line% (p1-cur-begin-enum state)))
+           :message-args (list (file% (p1-cur-begin-enum state))
+                                (line% (p1-cur-begin-enum state)))
            :tag tag))
   (setf (p1-cur-begin-enum state)
-        (make-instance 'cscrape::begin-enum
+        (make-instance 'begin-enum
          :file% (tags:file% tag) :line% (tags:line% tag)
          :character-offset% (tags:character-offset% tag)
-         :type% (cscrape::maybe-namespace-type (p1-cur-namespace-tag state) (tags:type% tag))
-         :symbol% (cscrape::maybe-namespace-symbol (p1-cur-namespace-tag state) (tags:symbol% tag))
+         :type% (maybe-namespace-type (p1-cur-namespace-tag state) (tags:type% tag))
+         :symbol% (maybe-namespace-symbol (p1-cur-namespace-tag state) (tags:symbol% tag))
          :description% (tags:description% tag))
         (p1-cur-values state) nil))
 
 (defmethod interpret-tag1 ((tag tags:cl-value-enum-tag) state)
-  (push (make-instance 'cscrape::value-enum
+  (push (make-instance 'value-enum
          :file% (tags:file% tag) :line% (tags:line% tag)
          :character-offset% (tags:character-offset% tag)
-         :symbol% (cscrape::maybe-namespace-symbol (p1-cur-namespace-tag state) (tags:symbol% tag))
-         :value% (cscrape::maybe-namespace-enum (p1-cur-namespace-tag state) (tags:value% tag)))
+         :symbol% (maybe-namespace-symbol (p1-cur-namespace-tag state) (tags:symbol% tag))
+         :value% (maybe-namespace-enum (p1-cur-namespace-tag state) (tags:value% tag)))
         (p1-cur-values state)))
 
 (defmethod interpret-tag1 ((tag tags:cl-end-enum-tag) state)
-  (let ((end-symbol (cscrape::maybe-namespace-symbol (p1-cur-namespace-tag state) (tags:symbol% tag))))
-    (unless (p1-cur-begin-enum state) (error 'cscrape::tag-error :message "Missing BEGIN_ENUM" :tag tag))
-    (unless (p1-cur-values state) (error 'cscrape::tag-error :message "Missing VALUES" :tag tag))
-    (unless (string= (cscrape::symbol% (p1-cur-begin-enum state)) end-symbol)
-      (error 'cscrape::tag-error
+  (let ((end-symbol (maybe-namespace-symbol (p1-cur-namespace-tag state) (tags:symbol% tag))))
+    (unless (p1-cur-begin-enum state) (error 'tag-error :message "Missing BEGIN_ENUM" :tag tag))
+    (unless (p1-cur-values state) (error 'tag-error :message "Missing VALUES" :tag tag))
+    (unless (string= (symbol% (p1-cur-begin-enum state)) end-symbol)
+      (error 'tag-error
              :message "Mismatch between symbols of CL_BEGIN_ENUM ~a and CL_END_ENUM ~a"
-             :message-args (list (cscrape::maybe-namespace-symbol
-                                   (p1-cur-namespace-tag state) (cscrape::symbol% (p1-cur-begin-enum state)))
-                                  (cscrape::maybe-namespace-symbol (p1-cur-namespace-tag state) end-symbol))
+             :message-args (list (maybe-namespace-symbol
+                                   (p1-cur-namespace-tag state) (symbol% (p1-cur-begin-enum state)))
+                                  (maybe-namespace-symbol (p1-cur-namespace-tag state) end-symbol))
              :tag tag))
-    (push (make-instance 'cscrape::completed-enum
+    (push (make-instance 'completed-enum
            :begin-enum% (p1-cur-begin-enum state) :values% (p1-cur-values state))
           (p1-enums state))
     (setf (p1-cur-begin-enum state) nil (p1-cur-values state) nil)))
@@ -413,7 +413,7 @@
      (let* ((namespace (tags:namespace% (p1-cur-namespace-tag state)))
             (signature-text (tags:signature-text% tag)))
        (multiple-value-bind (function-name full-function-name)
-           (cscrape::extract-function-name-from-signature signature-text tag)
+           (extract-function-name-from-signature signature-text tag)
          (declare (ignore function-name))
          (push (make-instance ',make-class
                 :namespace% namespace :function-name% full-function-name
@@ -421,10 +421,10 @@
                 :character-offset% (tags:character-offset% tag))
                (,accessor state))))))
 
-(define-local-function-tag1 tags:cl-initializer-tag cscrape::expose-initializer p1-initializers)
-(define-local-function-tag1 tags:cl-expose-tag cscrape::expose-expose p1-exposes)
-(define-local-function-tag1 tags:cl-terminator-tag cscrape::expose-terminator p1-terminators)
-(define-local-function-tag1 tags:cl-pregcstartup-tag cscrape::expose-pregcstartup p1-pregcstartups)
+(define-local-function-tag1 tags:cl-initializer-tag expose-initializer p1-initializers)
+(define-local-function-tag1 tags:cl-expose-tag expose-expose p1-exposes)
+(define-local-function-tag1 tags:cl-terminator-tag expose-terminator p1-terminators)
+(define-local-function-tag1 tags:cl-pregcstartup-tag expose-pregcstartup p1-pregcstartups)
 
 (defun interpret-file-tags (tags source-pathname)
   "Interpret TAGS (the already-character-offset-annotated flat tag list for one

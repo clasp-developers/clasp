@@ -1,23 +1,15 @@
 ;;; TAGS is created (with a shared base subset) by the clasp-layout-tags
 ;;; system, which this system depends on -- see src/layout-tags/packages.lisp.
-;;; This file extends TAGS with the same C++-macro-tag classes and utility
-;;; exports src/scraper/packages.lisp does, and defines CSCRAPE and SCRAPER2 --
-;;; this system's own packages, independent of clasp-scraper.
-;;;
-;;; CSCRAPE here is a deliberate, maintained-by-hand fork of
-;;; src/scraper/packages.lisp (and the rest of src/scraper/*.lisp -- see
-;;; clasp-scraper2.asd for the full component list): clasp-scraper2 does not
-;;; depend on clasp-scraper at all, so it can be loaded standalone without
-;;; pulling in the original scraper system.  The cost is that the two copies
-;;; can drift: a fix to src/scraper/*.lisp's shared logic (parsing, name
-;;; resolution, code generation) does not automatically apply here, and vice
-;;; versa.  Unlike CSCRAPE, the TAGS-package exports below target the single
-;;; shared TAGS package on purpose (see tags.lisp in this directory) -- the
-;;; same tag-class names clasp-scraper's own tags.lisp exports.  The two
-;;; systems are not expected to be loaded in the same Lisp image (both define
-;;; the same TAGS:*TAG-HANDLERS*/*TAG-CODES* dispatch tables via DEFPARAMETER,
-;;; so whichever loads second wins and the first's handlers are lost); this
-;;; is a known, accepted limitation, not an oversight.
+;;; This file extends TAGS with this scraper's own C++-macro-tag classes and
+;;; utility exports, and defines CSCRAPE -- this system's own package.
+;;; Everything in this tree (the scanner/parser/name-resolution/code-generator
+;;; layer in foundation/parse/tags/extract-tags/sif-file/conditions/sourcepos/
+;;; interpret-tags/format/csubst/code-generator, and the per-file-scrape-then-
+;;; merge pipeline in pending/phase1/phase2/scraper) lives in CSCRAPE -- there
+;;; is no separate package for the newer per-file pipeline; it was split out
+;;; as SCRAPER2 for a while during development (to allow side-by-side A/B
+;;; testing against the single-global-pass predecessor this replaced) and
+;;; merged back in once that predecessor was gone for good.
 ;;;
 ;;; Extending TAGS uses plain EXPORT rather than a second DEFPACKAGE, for the
 ;;; same reason src/scraper/packages.lisp does: DEFPACKAGE treats its :export
@@ -154,14 +146,3 @@
           maybe-declare))
 
 (in-package "CSCRAPE")
-
-(defpackage "SCRAPER2"
-  (:use :cl)
-  (:export
-   ;; called from CSCRAPE:GENERATE-SIF/GENERATE-HEADERS in scraper.lisp --
-   ;; those two are what koga actually invokes by name; this is where the
-   ;; real per-file/merge work happens.
-   #:interpret-file-tags
-   #:merge-units
-   #:read-unit-file
-   #:write-unit-file))

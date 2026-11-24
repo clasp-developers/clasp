@@ -1,4 +1,4 @@
-(in-package :scraper2)
+(in-package :cscrape)
 
 ;;; ---------------------------------------------------------------------------
 ;;; Phase 1 (per source file) output.
@@ -130,7 +130,7 @@ and merges across every file."))
     (t sexp)))
 
 (defun write-unit-file (unit output)
-  (let ((*package* (find-package :scraper2))
+  (let ((*package* (find-package :cscrape))
         (*print-readably* t)
         (*print-pretty* nil)
         (*print-case* :downcase)
@@ -142,6 +142,6 @@ and merges across every file."))
       (terpri stream))))
 
 (defun read-unit-file (input)
-  (let ((*package* (find-package :scraper2)))
+  (let ((*package* (find-package :cscrape)))
     (with-open-file (stream input :direction :input :external-format :utf-8)
       (sexp->unit-object (read stream)))))
