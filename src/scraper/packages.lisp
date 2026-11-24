@@ -158,9 +158,10 @@
 (defpackage "SCRAPER2"
   (:use :cl)
   (:export
-   ;; driver entry points (standalone prototype; not wired into koga)
-   #:generate-unit
-   #:generate-headers2
-   #:generate-raw-sif  ; debug-only: dump the old-style flat tag list for one file
+   ;; called from CSCRAPE:GENERATE-SIF/GENERATE-HEADERS in scraper.lisp --
+   ;; those two are what koga actually invokes by name; this is where the
+   ;; real per-file/merge work happens.
+   #:interpret-file-tags
+   #:merge-units
    #:read-unit-file
    #:write-unit-file))

@@ -1,14 +1,18 @@
 (asdf:defsystem #:clasp-scraper
-  :description "Prototype reorganization of clasp-scraper: interprets tags into
-declarative structures per-source-file as it scrapes, instead of emitting a
-raw tag dump (.sif) per file and interpreting everything in one big global
-pass at header-generation time.  Self-contained: does NOT depend on
-clasp-scraper.  packages/foundation/parse/tags/extract-tags/sif-file/
-conditions/sourcepos/interpret-tags/format/csubst/code-generator/scraper are
-a maintained-by-hand fork of the identically-named files in src/scraper/ (see
-packages.lisp for the maintenance tradeoff this implies); only the
-interpretation layer (the single global INTERPRET-TAG dispatch in
-interpret-tags.lisp) is unused here, replaced by pending/phase1/phase2."
+  :description "Scrapes C++ source for macro tags and generates the Lisp
+binding code that exposes them, in two phases: each preprocessed file is
+scraped and locally interpreted into a FILE-UNIT as it's read
+(CSCRAPE:GENERATE-SIF, phase1.lisp), then every file's FILE-UNIT is merged
+into one declarative description and used to generate code
+(CSCRAPE:GENERATE-HEADERS, phase2.lisp) -- rather than every file producing a
+raw tag dump that one single global pass interprets all at once.  GENERATE-SIF
+and GENERATE-HEADERS keep those names because koga's ninja rules call them by
+name (see src/koga/scripts.lisp); everything else in scraper.lisp/phase1.lisp/
+phase2.lisp/pending.lisp is new.  packages/foundation/parse/tags/extract-tags/
+sif-file/conditions/sourcepos/interpret-tags/format/csubst/code-generator are
+a maintained-by-hand fork of the identically-named files that used to live in
+the original, now-replaced clasp-scraper (see packages.lisp for the
+maintenance tradeoff this implies)."
   :depends-on (#:alexandria
                #:closer-mop
                #:eclector
@@ -28,8 +32,7 @@ interpret-tags.lisp) is unused here, replaced by pending/phase1/phase2."
                (:file "format")
                (:file "csubst")
                (:file "code-generator")
-               (:file "scraper")
                (:file "pending")
                (:file "phase1")
                (:file "phase2")
-               (:file "driver")))
+               (:file "scraper")))
