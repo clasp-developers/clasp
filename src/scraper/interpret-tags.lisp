@@ -336,39 +336,89 @@ Compare the symbol against previous definitions of symbols - if there is a misma
 in src/gctools/exposeClasses0.cc builds, keyed by the canonical (no leading
 \"::\") form of the C++ expression that names each one.")
 
+(defun strip-leading-scope (string)
+  "Strip a leading \"::\" (C++ absolute-scope qualifier) if present.  The
+scraper's own macro-text capture (MAKE-CLASS-KEY, a LISP_META_CLASS(...)
+call's argument) preserves this verbatim, but the equivalent value as derived
+by the static analyzer (KIND's own BASE% method, from clang's AST -- see
+PARENT-CLASS/LISP-CLASS-BASE) never has it: clang has no notion of \"written
+with an explicit ::\", it just reports the fully-resolved, namespace-less name
+for anything at global scope.  Any code comparing one of these strings against
+a known constant (e.g. the RootClass sentinel, or a *SYNTHETIC-METACLASSES*
+key) needs both spellings to hit the same comparison, since which one you get
+for the very same C++ entity depends on whether that class also has analyzer
+KIND data merged in (see CLASS-KEY%/BASE%'s KIND-specialized methods, and the
+multiple-inheritance precedence discussion in EXPOSED-INTERNAL-CLASS-KIND) --
+it is NOT a reliable signal of anything else about the string."
+  (if (and (>= (length string) 2) (string= "::" string :end2 2))
+      (subseq string 2)
+      string))
+
 (defun lookup-synthetic-metaclass (meta-class-expr)
   "Look META-CLASS-EXPR (a META-CLASS% string, e.g. from MAYBE-META-CLASS) up
-in *SYNTHETIC-METACLASSES*.  A LISP_META_CLASS(...) call's argument text is
-used verbatim when it already contains \"::\" (see MAYBE-META-CLASS), which
-for an absolute-scope C++ expression like ::_lisp->_Roots._TheXxxClass means
-a leading \"::\" that the Lisp-side default string never has; strip it before
-lookup so both forms hit the same table entry.  Errors on anything not in the
-table -- the set of real metaclass singletons is small, fixed, and known, so
-a miss means either a typo or a new singleton that needs adding above, not
-something to paper over with a silent NIL."
-  (let* ((canonical (if (and (>= (length meta-class-expr) 2)
-                              (string= "::" meta-class-expr :end2 2))
-                         (subseq meta-class-expr 2)
-                         meta-class-expr))
-         (found (gethash canonical *synthetic-metaclasses*)))
+in *SYNTHETIC-METACLASSES*, after STRIP-LEADING-SCOPE normalizes away a
+leading \"::\" if present.  Errors on anything not in the table -- the set of
+real metaclass singletons is small, fixed, and known, so a miss means either a
+typo or a new singleton that needs adding above, not something to paper over
+with a silent NIL."
+  (let ((found (gethash (strip-leading-scope meta-class-expr) *synthetic-metaclasses*)))
     (unless found
       (error "Unknown metaclass expression ~s -- add it to *SYNTHETIC-METACLASSES* in interpret-tags.lisp if this is a real new metaclass singleton" meta-class-expr))
     found))
 
+(define-constant +root-class-sentinel+ "RootClass"
+  :test 'string=
+  :documentation
+  "The one deliberate, documented case of a real, intentionally-untagged C++
+base: core::T_O's own base, written ::RootClass (absolute scope) in its
+LISP_ABSTRACT_CLASS call in object.h.  RootClass itself is a bare C++
+implementation class with no Lisp exposure at all -- T_O (CL's universal T)
+is the top of the Lisp class hierarchy, and this is how its LISP_CLASS_TAG
+says so explicitly, rather than by omission.  Stored here in its canonical,
+no-leading-\"::\" form (see STRIP-LEADING-SCOPE) -- compare against that, not
+against BASE% directly.")
+
 (defun resolve-base-and-meta-classes (classes)
-  "For every EXPOSED-CLASS in CLASSES, resolve BASE-CLASS% to the actual
-EXPOSED-CLASS object BASE% names (or NIL, tolerated exactly like
-CALCULATE-CLASS-STAMPS-AND-FLAGS tolerates an unresolvable super-class-key --
-some C++ base classes are never themselves LISP_CLASS-tagged), and
-META-CLASS-OBJECT% to the SYNTHETIC-METACLASS META-CLASS% names (never NIL --
-LOOKUP-SYNTHETIC-METACLASS errors instead)."
+  "For every EXPOSED-CLASS in CLASSES, resolve META-CLASS-OBJECT% to the
+SYNTHETIC-METACLASS META-CLASS% names (never NIL -- LOOKUP-SYNTHETIC-METACLASS
+errors instead), and BASE-CLASS% to the actual EXPOSED-CLASS object BASE%
+names -- NIL only when BASE% is NIL or is the explicit +ROOT-CLASS-SENTINEL+;
+any other unresolvable BASE% is an error, not a silent NIL.  (Unlike that,
+CALCULATE-CLASS-STAMPS-AND-FLAGS's own super-class-key lookup stays tolerant
+of a miss -- it only needs to know whether to treat the class as a traversal
+root, and an erroring BASE-CLASS% lookup already ran first, in MERGE-UNITS,
+to catch real problems before stamp assignment ever sees them.)
+
+An unresolvable, non-sentinel BASE% almost always means the base class *is*
+tagged, just not under the key this scraper's naive namespace-prefixing
+derived -- e.g. a class written as plain \"General_O\" from within a
+namespace that reaches core::General_O only via a `using namespace core;`,
+not by writing core::General_O explicitly.  The fix is normally to qualify
+the base name in the C++ source, not to relax this check."
   (maphash (lambda (key class)
              (declare (ignore key))
-             (setf (base-class% class)
-                   (let ((base-key (base% class)))
-                     (and base-key (gethash base-key classes))))
-             (setf (meta-class-object% class)
-                   (lookup-synthetic-metaclass (meta-class% class))))
+             ;; CLASSES also holds plain KIND records -- C++ classes the
+             ;; static analyzer found and computed GC layout for, but which
+             ;; were never LISP_CLASS/LISP_EXTERNAL_CLASS-tagged (so never
+             ;; CHANGE-CLASSed into an EXPOSED-*-CLASS-KIND in MERGE-CLASS).
+             ;; Those have no Lisp-side base or metaclass concept at all --
+             ;; skip them here, same as everywhere else that distinguishes
+             ;; "actually exposed" from "analyzer-only" via TYPEP EXPOSED-CLASS.
+             (when (typep class 'exposed-class)
+               (let ((base-key (base% class)))
+                 (setf (base-class% class)
+                       (cond
+                         ((null base-key) nil)
+                         ((string= (strip-leading-scope base-key) +root-class-sentinel+) nil)
+                         (t (let ((candidate (gethash base-key classes)))
+                              (or (and (typep candidate 'exposed-class) candidate)
+                                  (error "Class ~a's base ~s was not found among the LISP_CLASS/LISP_EXTERNAL_CLASS-tagged classes.~@
+Either give it an explicit ~s base like core::T_O does, if it's genuinely meant to have no Lisp-side parent, or qualify ~
+the base name with its namespace in the C++ source (e.g. core::General_O instead of General_O) if it relies on ~
+`using namespace ...;` for C++ to find it -- this scraper's namespace-prefixing can't see through that."
+                                         (class-key% class) base-key +root-class-sentinel+)))))))
+               (setf (meta-class-object% class)
+                     (lookup-synthetic-metaclass (meta-class% class)))))
            classes))
 
 (defun calculate-class-stamps-and-flags (classes gc-managed-types)
@@ -1221,6 +1271,7 @@ This interprets the tags and generates objects that are used to generate code."
                        tag))))
     (calculate-class-stamps-and-flags
      (state-classes state) (state-gc-managed-types state))
+    (resolve-base-and-meta-classes (state-classes state))
     (values (order-packages-by-use (state-packages-to-create state))
             (state-functions state)
             (state-setf-functions state)
