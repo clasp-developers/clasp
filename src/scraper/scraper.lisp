@@ -16,7 +16,7 @@
     (generate-code packages-to-create functions setf-functions symbols classes gc-managed-types
                    enums pregcstartups initializers exposes terminators app-config forwards
                    :use-precise use-precise))
-  (format t "Done scraping code~%"))
+  (format t "Done scraping 2furious code~%"))
 
 (defun generate-sif (out in)
   (let* ((input (alexandria:read-file-into-string in))

@@ -1,16 +1,33 @@
 ;;; TAGS is created (with a shared base subset) by the clasp-layout-tags
 ;;; system, which this system depends on -- see src/layout-tags/packages.lisp.
-;;; This file extends TAGS with clasp-scraper's own C++-macro-tag classes and
-;;; utility exports, and defines CSCRAPE itself -- clasp-scraper's own package.
-
-;;; Extending TAGS uses plain EXPORT rather than a second DEFPACKAGE:
-;;; DEFPACKAGE treats its :export list as the complete specification of a
-;;; package's exports, so a second call that omits clasp-layout-tags' own
-;;; exports (#:tag, #:source-tag, #:forwards-tag, #:write-sif-file/
-;;; #:read-sif-file, #:file%/#:line%/#:character-offset%,
-;;; #:identifier/#:source-pos, the static-analyzer tag exports) would trigger
-;;; SBCL's package-variance warning.  Plain EXPORT calls are purely additive
-;;; and have no such "complete specification" semantics.
+;;; This file extends TAGS with the same C++-macro-tag classes and utility
+;;; exports src/scraper/packages.lisp does, and defines CSCRAPE and SCRAPER2 --
+;;; this system's own packages, independent of clasp-scraper.
+;;;
+;;; CSCRAPE here is a deliberate, maintained-by-hand fork of
+;;; src/scraper/packages.lisp (and the rest of src/scraper/*.lisp -- see
+;;; clasp-scraper2.asd for the full component list): clasp-scraper2 does not
+;;; depend on clasp-scraper at all, so it can be loaded standalone without
+;;; pulling in the original scraper system.  The cost is that the two copies
+;;; can drift: a fix to src/scraper/*.lisp's shared logic (parsing, name
+;;; resolution, code generation) does not automatically apply here, and vice
+;;; versa.  Unlike CSCRAPE, the TAGS-package exports below target the single
+;;; shared TAGS package on purpose (see tags.lisp in this directory) -- the
+;;; same tag-class names clasp-scraper's own tags.lisp exports.  The two
+;;; systems are not expected to be loaded in the same Lisp image (both define
+;;; the same TAGS:*TAG-HANDLERS*/*TAG-CODES* dispatch tables via DEFPARAMETER,
+;;; so whichever loads second wins and the first's handlers are lost); this
+;;; is a known, accepted limitation, not an oversight.
+;;;
+;;; Extending TAGS uses plain EXPORT rather than a second DEFPACKAGE, for the
+;;; same reason src/scraper/packages.lisp does: DEFPACKAGE treats its :export
+;;; list as the complete specification of a package's exports, so a second
+;;; call that omits clasp-layout-tags' own exports (#:tag, #:source-tag,
+;;; #:forwards-tag, #:write-sif-file/#:read-sif-file, #:file%/#:line%/
+;;; #:character-offset%, #:identifier/#:source-pos, the static-analyzer tag
+;;; exports) would trigger SBCL's package-variance warning.  Plain EXPORT
+;;; calls are purely additive and have no such "complete specification"
+;;; semantics.
 
 (defpackage "CSCRAPE"
   (:use :cl)
@@ -137,3 +154,13 @@
           maybe-declare))
 
 (in-package "CSCRAPE")
+
+(defpackage "SCRAPER2"
+  (:use :cl)
+  (:export
+   ;; driver entry points (standalone prototype; not wired into koga)
+   #:generate-unit
+   #:generate-headers2
+   #:generate-raw-sif  ; debug-only: dump the old-style flat tag list for one file
+   #:read-unit-file
+   #:write-unit-file))

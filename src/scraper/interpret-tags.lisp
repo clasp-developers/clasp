@@ -120,7 +120,17 @@
    (class-methods% :initform nil :initarg :class-methods% :accessor class-methods%)
    (direct-subclasses% :initform nil :accessor direct-subclasses%)
    (stamp% :initform nil :accessor stamp%)
-   (flags% :initform nil :accessor flags%)))
+   (flags% :initform nil :accessor flags%)
+   ;; Resolved by RESOLVE-BASE-AND-META-CLASSES (called alongside
+   ;; CALCULATE-CLASS-STAMPS-AND-FLAGS, once the full CLASSES hash is final):
+   ;; BASE-CLASS% is the actual EXPOSED-CLASS object BASE% names, or NIL if
+   ;; that C++ base was never itself LISP_CLASS-tagged (a legitimate, silently
+   ;; tolerated case -- see CALCULATE-CLASS-STAMPS-AND-FLAGS's own identical
+   ;; tolerance for an unresolvable super-class-key).  META-CLASS-OBJECT% is
+   ;; the SYNTHETIC-METACLASS META-CLASS% names -- always resolved, never NIL,
+   ;; because that lookup errors instead (see LOOKUP-SYNTHETIC-METACLASS).
+   (base-class% :initform nil :accessor base-class%)
+   (meta-class-object% :initform nil :accessor meta-class-object%)))
 
 (defun is-exposed-class (object)
   (let ((is-exposed (if (typep object 'exposed-class)
@@ -281,6 +291,85 @@ Compare the symbol against previous definitions of symbols - if there is a misma
 (defun shift-stamp (unshifted-stamp)
   "Stamps are now preshifted two bits and have the object tag #B01 attached to them"
   unshifted-stamp)
+
+;;; ---------------------------------------------------------------------------
+;;; Metaclasses.  META-CLASS% on an EXPOSED-CLASS is always a raw C++
+;;; expression string (MAYBE-META-CLASS in tags.lisp) -- never a CLASS-KEY%,
+;;; because the six metaclass singletons it can name are never themselves
+;;; LISP_CLASS-tagged C++ types: they're pre-built core::Instance_O objects
+;;; constructed by hand in src/gctools/exposeClasses0.cc's
+;;; INITIALIZE_ALLOCATE_METACLASSES, not scraped.  So there is no EXPOSED-CLASS
+;;; entry for e.g. "BuiltInClass" to resolve META-CLASS% to, in principle --
+;;; a SYNTHETIC-METACLASS placeholder is the only way to give it structure.
+;;;
+;;; The set is small, fixed, and enumerated directly from that C++ file (the
+;;; _lisp->_Roots._The*Class fields and the cl::_sym_*/core::_sym_* symbols
+;;; each is built with); all six are listed below even though, as of this
+;;; writing, only _TheBuiltInClass (the default) and _TheDerivableCxxClass
+;;; (the one LISP_META_CLASS call, on DerivableCxxObject_O) are ever actually
+;;; referenced by a real META-CLASS% value.
+
+(defclass synthetic-metaclass ()
+  ((cxx-expr% :initarg :cxx-expr% :accessor cxx-expr%)
+   (lisp-name% :initarg :lisp-name% :accessor lisp-name%)))
+
+(defmethod print-object ((object synthetic-metaclass) stream)
+  (print-unreadable-object (object stream :type t)
+    (format stream "~a" (lisp-name% object))))
+
+(defun make-synthetic-metaclass (cxx-expr package-name symbol-name)
+  (make-instance 'synthetic-metaclass
+   :cxx-expr% cxx-expr
+   :lisp-name% (format nil "~s" (format nil "~a:~a" package-name symbol-name))))
+
+(defparameter *synthetic-metaclasses*
+  (let ((table (make-hash-table :test #'equal)))
+    (dolist (entry (list (make-synthetic-metaclass "_lisp->_Roots._TheClass" "CL" "CLASS")
+                         (make-synthetic-metaclass "_lisp->_Roots._TheBuiltInClass" "CL" "BUILT-IN-CLASS")
+                         (make-synthetic-metaclass "_lisp->_Roots._TheStandardClass" "CL" "STANDARD-CLASS")
+                         (make-synthetic-metaclass "_lisp->_Roots._TheStructureClass" "CL" "STRUCTURE-CLASS")
+                         (make-synthetic-metaclass "_lisp->_Roots._TheDerivableCxxClass" "CORE" "DERIVABLE-CXX-CLASS")
+                         (make-synthetic-metaclass "_lisp->_Roots._TheClbindCxxClass" "CORE" "CLBIND-CXX-CLASS")))
+      (setf (gethash (cxx-expr% entry) table) entry))
+    table)
+  "Fixed table of all six metaclass singletons INITIALIZE_ALLOCATE_METACLASSES
+in src/gctools/exposeClasses0.cc builds, keyed by the canonical (no leading
+\"::\") form of the C++ expression that names each one.")
+
+(defun lookup-synthetic-metaclass (meta-class-expr)
+  "Look META-CLASS-EXPR (a META-CLASS% string, e.g. from MAYBE-META-CLASS) up
+in *SYNTHETIC-METACLASSES*.  A LISP_META_CLASS(...) call's argument text is
+used verbatim when it already contains \"::\" (see MAYBE-META-CLASS), which
+for an absolute-scope C++ expression like ::_lisp->_Roots._TheXxxClass means
+a leading \"::\" that the Lisp-side default string never has; strip it before
+lookup so both forms hit the same table entry.  Errors on anything not in the
+table -- the set of real metaclass singletons is small, fixed, and known, so
+a miss means either a typo or a new singleton that needs adding above, not
+something to paper over with a silent NIL."
+  (let* ((canonical (if (and (>= (length meta-class-expr) 2)
+                              (string= "::" meta-class-expr :end2 2))
+                         (subseq meta-class-expr 2)
+                         meta-class-expr))
+         (found (gethash canonical *synthetic-metaclasses*)))
+    (unless found
+      (error "Unknown metaclass expression ~s -- add it to *SYNTHETIC-METACLASSES* in interpret-tags.lisp if this is a real new metaclass singleton" meta-class-expr))
+    found))
+
+(defun resolve-base-and-meta-classes (classes)
+  "For every EXPOSED-CLASS in CLASSES, resolve BASE-CLASS% to the actual
+EXPOSED-CLASS object BASE% names (or NIL, tolerated exactly like
+CALCULATE-CLASS-STAMPS-AND-FLAGS tolerates an unresolvable super-class-key --
+some C++ base classes are never themselves LISP_CLASS-tagged), and
+META-CLASS-OBJECT% to the SYNTHETIC-METACLASS META-CLASS% names (never NIL --
+LOOKUP-SYNTHETIC-METACLASS errors instead)."
+  (maphash (lambda (key class)
+             (declare (ignore key))
+             (setf (base-class% class)
+                   (let ((base-key (base% class)))
+                     (and base-key (gethash base-key classes))))
+             (setf (meta-class-object% class)
+                   (lookup-synthetic-metaclass (meta-class% class))))
+           classes))
 
 (defun calculate-class-stamps-and-flags (classes gc-managed-types)
   (declare (optimize (debug 3)))
