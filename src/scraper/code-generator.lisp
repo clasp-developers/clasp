@@ -961,23 +961,16 @@ void ~a::expose_to_clasp() {
 
 (defun generate-code-for-symbols (packages-to-create symbols)
   (declare (optimize (speed 3)))
-  ;; Uniqify the symbols
+  ;; SYMBOLS is already deduped by MERGE-SYMBOL (phase2.lisp), via
+  ;; CHECK-SYMBOL-AGAINST-PREVIOUS -- no need to uniquify again here.
   (with-output-to-string (sout)
     (let ((symbols-by-package (make-hash-table :test #'equal))
           (symbols-by-namespace (make-hash-table :test #'equal))
           (index 0))
       ;; Organize symbols by package
       (dolist (symbol symbols)
-        (pushnew symbol
-                 (gethash (package% symbol) symbols-by-package)
-                 :test #'string=
-                 :key (lambda (x)
-                        (c++-name% x)))
-        (pushnew symbol
-                 (gethash (namespace% symbol) symbols-by-namespace)
-                 :test #'string=
-                 :key (lambda (x)
-                        (c++-name% x))))
+        (push symbol (gethash (package% symbol) symbols-by-package))
+        (push symbol (gethash (namespace% symbol) symbols-by-namespace)))
       (generate-bootstrap-packages sout packages-to-create)
       (generate-create-all-packages sout packages-to-create)
       (generate-declare-all-symbols sout symbols-by-package
@@ -1184,17 +1177,18 @@ they're built directly by the Lisp/C++ bootstrap itself, not meant to be
 redefined.")
 
 (defun collect-package-symbol-names (symbols test)
-  "Shared body for COLLECT-PACKAGE-SHADOWS/-INTERNS/-EXPORTS' SYMBOLS pass:
-a hash table (package name string -> list of LISPIFY-SYMBOL-NAME'd
-names), including only symbols satisfying TEST, deduped by (package . name)
--- MERGE-SYMBOL (phase2.lisp) pushes one EXPOSE-SYMBOL per occurrence of a
-SYMBOL_EXTERNAL/SYMBOL_INTERNAL/etc tag, and the SAME tag, living in a
-shared header, legitimately recurs once per .cc file that #includes it
-(e.g. fli.h's %MEM-SET-INT16 family, pulled in by a dozen-odd translation
-units) -- CHECK-SYMBOL-AGAINST-PREVIOUS only validates those repeats agree
-with each other, it doesn't drop them, so SYMBOLS can and does contain
-genuine duplicates by design.  Without deduping here they'd all land in
-the same DEFPACKAGE clause."
+  "Shared body for COLLECT-PACKAGE-SHADOWS/-INTERNS' SYMBOLS pass: a hash
+table (package name string -> list of LISPIFY-SYMBOL-NAME'd names,
+deduped by (package . lispified-name)), including only symbols satisfying
+TEST.  MERGE-SYMBOL/CHECK-SYMBOL-AGAINST-PREVIOUS (phase2.lisp/
+interpret-tags.lisp) already drops true repeats of the same tag (e.g.
+fli.h's %MEM-SET-INT16 family, scraped once per .cc file that #includes
+it), but deliberately keeps distinct EXPOSE-SYMBOLs that share a
+PACKAGE%/LISP-NAME% but differ in C++-NAME% -- e.g. COMMON-LISP:COMPLEX
+has both a class's own CXX-NAME-bearing exposition and a separate, plain
+SYMBOL_EXTERNAL tag, each needing its own extern declaration downstream
+(GENERATE-CODE-FOR-SYMBOLS) -- so this still needs its own dedup against
+that case landing twice in the same DEFPACKAGE clause here."
   (let ((table (make-hash-table :test #'equal))
         (seen (make-hash-table :test #'equal)))
     (dolist (s symbols)
@@ -1250,9 +1244,11 @@ LISP_CLASS/LISP_EXTERNAL_CLASS/LISP_ABSTRACT_CLASS all also emit a
 DETAILED_SYMBOL_EXPORT_SC_ tag (scrape.h), so every class's own symbol
 already shows up here as an ordinary exported EXPOSE-SYMBOL.
 AUTO-EXPORTED-FUNCTIONS (see COLLECT-AUTO-EXPORTED-FUNCTIONS) supplies the
-one category that never gets a SYMBOL_EXTERNAL tag at all.  See
-COLLECT-PACKAGE-SYMBOL-NAMES's docstring for why SYMBOLS can contain
-genuine duplicates needing this dedup."
+category that otherwise never gets a SYMBOL_EXTERNAL tag -- but a CL_DEFUN
+function can also carry an explicit SYMBOL_EXTERNAL tag alongside its
+auto-export (e.g. fli.h's %MEM-SET-INT16 family does both), so these two
+sources genuinely overlap and still need deduping against each other here,
+even though SYMBOLS itself is already deduped internally by MERGE-SYMBOL."
   (let ((table (make-hash-table :test #'equal))
         (seen (make-hash-table :test #'equal)))
     (flet ((add (pkg name)

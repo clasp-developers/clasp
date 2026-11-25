@@ -288,18 +288,44 @@ Sort the packages in order of how they use each other."
 (defun check-symbol-against-previous (symbol previous-symbols)
   "* Arguments
 - symbol :: A symbol
-- previous-symbols :: A hash-table
+- previous-symbols :: A hash-table mapping PACKAGE%/LISP-NAME% keys to a
+  list of every distinct-by-C++-NAME% symbol already seen for that key.
 * Description
-Compare the symbol against previous definitions of symbols - if there is a mismatch in definition signal an error"
+Most Lisp-visible names have exactly one C++ identity behind them, so this
+list usually has zero or one entries -- but a few have more than one on
+purpose: e.g. COMMON-LISP:COMPLEX has both a class's own CXX-NAME=
+\"Complex_O\" exposition (from its LISP_CLASS's companion
+DETAILED_SYMBOL_EXTERNAL) and a separate, plain SYMBOL_EXTERNAL tag
+(src/core/num_co.cc) whose C++-NAME% defaults to \"complex\" since that
+tag carries no :CXX-NAME of its own -- each needs its own
+_sym_<c++-name> extern declaration downstream (GENERATE-CODE-FOR-SYMBOLS),
+so neither may be dropped in favor of the other just because they share a
+Lisp-visible name.
+
+SYMBOL is only a genuine duplicate (dropped) when one with the same
+C++-NAME% is already in that list -- the common case there being the same
+macro tag, living in a shared header, scraped once per translation unit
+that #includes it, with no new information in the repeat.  When that
+match is found, warn on any mismatch in export/shadow status against it
+(a real inconsistency, unlike two distinct C++-NAME%s under one Lisp name,
+which is not).
+
+Returns T if SYMBOL should be kept, NIL if it's a genuine repeat (callers
+should drop it -- its consistency with the first occurrence has still
+been checked above)."
   (let* ((key (format nil "~a/~a" (package% symbol) (lisp-name% symbol)))
-         (previous (gethash key previous-symbols)))
-    (if previous
+         (previous-list (gethash key previous-symbols))
+         (same-cxx (find (c++-name% symbol) previous-list :key #'c++-name% :test #'string=)))
+    (when same-cxx
+      (when (not (eq (exported% symbol) (exported% same-cxx)))
+        (warn "The symbol ~a in package ~a was declared twice with different export status - c++-names ~a ~a" (lisp-name% symbol) (package% symbol) (c++-name% symbol) (c++-name% same-cxx)))
+      (when (not (eq (shadow% symbol) (shadow% same-cxx)))
+        (warn "The symbol ~a in package ~a was declared twice with different shadow status - c++-names ~a ~a" (lisp-name% symbol) (package% symbol) (c++-name% symbol) (c++-name% same-cxx))))
+    (if same-cxx
+        nil
         (progn
-          (when (not (eq (exported% symbol) (exported% previous)))
-            (warn "The symbol ~a in package ~a was declared twice with different export status - c++-names ~a ~a" (lisp-name% symbol) (package% symbol) (c++-name% symbol) (c++-name% previous)))
-          (when (not (eq (shadow% symbol) (shadow% previous)))
-            (warn "The symbol ~a in package ~a was declared twice with different shadow status - c++-names ~a ~a" (lisp-name% symbol) (package% symbol) (c++-name% symbol) (c++-name% previous))))
-        (setf (gethash key previous-symbols) symbol))))
+          (push symbol (gethash key previous-symbols))
+          t))))
 
 (defun shift-stamp (unshifted-stamp)
   "Stamps are now preshifted two bits and have the object tag #B01 attached to them"

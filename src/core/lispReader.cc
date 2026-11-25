@@ -738,8 +738,8 @@ T_sp interpret_token_or_throw_reader_error(T_sp sin, Token& token, bool only_dot
   }
     SIMPLE_ERROR("There was no token!!!!");
   case tsymdot:
-    LOG_READ(BF("Returning sym_dot"));
-    return _sym_dot;
+    LOG_READ(BF("Returning sym_DOT"));
+    return _sym_DOT;
   case tsyms:
   case tsymf:
   case tsymr:
@@ -984,7 +984,7 @@ List_sp read_list(T_sp sin, claspCharacter end_char, bool allow_consing_dot) {
       obj = mv;
       LOG_READ(BF("lisp_object_query: %s") % _rep_(obj));
       // Could get ending lineNumber and column here
-      if (obj == _sym_dot) {
+      if (obj == _sym_DOT) {
         if (allow_consing_dot) {
           got_dotted = true;
           Character_sp cdotp =
@@ -1026,7 +1026,7 @@ T_sp read_lisp_object(T_sp sin, bool eofErrorP, T_sp eofValue, bool recursiveP) 
       int ivalues = mv.number_of_values();
       if (ivalues > 0) {
         result = mv;
-        if (result == _sym_dot) {
+        if (result == _sym_DOT) {
           READER_ERROR(SimpleBaseString_O::make("An illegal dot was encountered by the reader."), nil<T_O>(), sin);
         }
         if (cl::_sym_STARread_suppressSTAR->symbolValue().isTrue()) {

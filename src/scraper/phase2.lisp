@@ -141,8 +141,8 @@ the right global list, the same pushnew-by-lisp-name way as methods."
                   :lisp-name% lisp-name :c++-name% c++-name :namespace% namespace :package% package
                   :package-str% (gethash package (p2-packages state))
                   :exported% exported :shadow% shadow)))
-    (check-symbol-against-previous symbol (p2-previous-symbols state))
-    (push symbol (p2-symbols state))))
+    (when (check-symbol-against-previous symbol (p2-previous-symbols state))
+      (push symbol (p2-symbols state)))))
 
 (defun merge-units (units &optional analyzer-tags)
   "UNITS is a list of FILE-UNIT objects (one per scraped source file).

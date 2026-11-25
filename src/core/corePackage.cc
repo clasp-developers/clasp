@@ -272,7 +272,6 @@ SYMBOL_SC_(CorePkg, create);
 SYMBOL_SC_(CorePkg, declaredSpecial);
 SYMBOL_SC_(CorePkg, default);
 SYMBOL_SC_(CorePkg, dimensions);
-SYMBOL_SC_(CorePkg, dot);
 SYMBOL_SC_(CorePkg, double_backquote);
 SYMBOL_SC_(CorePkg, element_type);
 SYMBOL_SC_(CorePkg, end);
