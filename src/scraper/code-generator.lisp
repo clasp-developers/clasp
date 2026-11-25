@@ -1183,30 +1183,50 @@ on LISP-NAME%."
 they're built directly by the Lisp/C++ bootstrap itself, not meant to be
 redefined.")
 
+(defun collect-package-symbol-names (symbols test)
+  "Shared body for COLLECT-PACKAGE-SHADOWS/-INTERNS/-EXPORTS' SYMBOLS pass:
+a hash table (package name string -> list of LISPIFY-SYMBOL-NAME'd
+names), including only symbols satisfying TEST, deduped by (package . name)
+-- MERGE-SYMBOL (phase2.lisp) pushes one EXPOSE-SYMBOL per occurrence of a
+SYMBOL_EXTERNAL/SYMBOL_INTERNAL/etc tag, and the SAME tag, living in a
+shared header, legitimately recurs once per .cc file that #includes it
+(e.g. fli.h's %MEM-SET-INT16 family, pulled in by a dozen-odd translation
+units) -- CHECK-SYMBOL-AGAINST-PREVIOUS only validates those repeats agree
+with each other, it doesn't drop them, so SYMBOLS can and does contain
+genuine duplicates by design.  Without deduping here they'd all land in
+the same DEFPACKAGE clause."
+  (let ((table (make-hash-table :test #'equal))
+        (seen (make-hash-table :test #'equal)))
+    (dolist (s symbols)
+      (when (funcall test s)
+        (let* ((pkg (package-str% s))
+               (name (lispify-symbol-name (lisp-name% s)))
+               (key (cons pkg name)))
+          (unless (gethash key seen)
+            (setf (gethash key seen) t)
+            (push name (gethash pkg table))))))
+    table))
+
 (defun collect-package-shadows (symbols)
-  "Return a hash table: package name string -> list of symbol-name strings
-(already LISPIFY-SYMBOL-NAME'd), for a DEFPACKAGE :SHADOW clause, from every
-symbol tagged SYMBOL_SHADOW_EXTERNAL (SHADOW%, set in MERGE-SYMBOL --
-e.g. GRAY's CLOSE/STREAMP/etc, shadowing the COMMON-LISP functions of the
-same name while still being exported like any other SYMBOL_EXTERNAL, since
+  "Return a hash table: package name string -> list of symbol-name strings,
+for a DEFPACKAGE :SHADOW clause, from every symbol tagged
+SYMBOL_SHADOW_EXTERNAL (SHADOW%, set in MERGE-SYMBOL -- e.g. GRAY's
+CLOSE/STREAMP/etc, shadowing the COMMON-LISP functions of the same name
+while still being exported like any other SYMBOL_EXTERNAL, since
 SYMBOL-SHADOW-EXTERNAL-TAG subclasses SYMBOL-EXTERNAL-TAG).  This is
 per-symbol shadowing, distinct from and additional to PACKAGE-TO-CREATE's
 own SHADOW% (populated from a package-level PACKAGE_SHADOW_TAG, which the
 original scraper's C++ codegen never needed to cross-reference against
 individual symbols)."
-  (let ((table (make-hash-table :test #'equal)))
-    (dolist (s symbols)
-      (when (shadow% s)
-        (push (lispify-symbol-name (lisp-name% s)) (gethash (package-str% s) table))))
-    table))
+  (collect-package-symbol-names symbols #'shadow%))
 
 (defun collect-package-interns (symbols)
-  "Return a hash table: package name string -> list of symbol-name strings
-(already LISPIFY-SYMBOL-NAME'd), from every EXPOSE-SYMBOL tagged plain
-SYMBOL_INTERNAL (SYMBOL_SC_, scrape.h) -- EXPORTED% is NIL for these
-(MERGE-SYMBOL only sets it T for SYMBOL-EXTERNAL-TAG and its subtypes), so
-they never show up in COLLECT-PACKAGE-EXPORTS at all.  They still need to
-exist as real interned symbols, though -- e.g.
+  "Return a hash table: package name string -> list of symbol-name strings,
+from every EXPOSE-SYMBOL tagged plain SYMBOL_INTERNAL (SYMBOL_SC_,
+scrape.h) -- EXPORTED% is NIL for these (MERGE-SYMBOL only sets it T for
+SYMBOL-EXTERNAL-TAG and its subtypes), so they never show up in
+COLLECT-PACKAGE-EXPORTS at all.  They still need to exist as real interned
+symbols, though -- e.g.
 CORE:*DOCUMENTATION-POOL*/CORE:*ECHO-REPL-READ*/CORE:QUASIQUOTE are
 referenced directly by kernel .lisp source once it starts compiling, so
 the symbol has to already be there.
@@ -1217,30 +1237,35 @@ exported in the real pidgin-booted image), but deliberately so: simpler
 and more convenient for the packages that end up actually consuming this
 file than a package definition that's picky about matching the original's
 internal/external distinction exactly."
-  (let ((table (make-hash-table :test #'equal)))
-    (dolist (s symbols)
-      (unless (exported% s)
-        (push (lispify-symbol-name (lisp-name% s)) (gethash (package-str% s) table))))
-    table))
+  (collect-package-symbol-names symbols (lambda (s) (not (exported% s)))))
 
 (defun collect-package-exports (packages-to-create symbols auto-exported-functions)
-  "Return a hash table: package name string -> list of symbol-name strings
-(already LISPIFY-SYMBOL-NAME'd), for a DEFPACKAGE :EXPORT clause.  SYMBOLS
-only needs to supply the explicitly SYMBOL_EXTERNAL-tagged names (its own
-LISP-NAME% is the raw, unlispified macro-captured text, hence the explicit
-LISPIFY-SYMBOL-NAME call below) -- which happens to already cover every
-class for free: LISP_CLASS/LISP_EXTERNAL_CLASS/LISP_ABSTRACT_CLASS all also
-emit a DETAILED_SYMBOL_EXPORT_SC_ tag (scrape.h), so every class's own
-symbol already shows up here as an ordinary exported EXPOSE-SYMBOL.
+  "Return a hash table: package name string -> list of symbol-name strings,
+for a DEFPACKAGE :EXPORT clause, deduped by (package . name) across both
+sources below.  SYMBOLS only needs to supply the explicitly
+SYMBOL_EXTERNAL-tagged names (its own LISP-NAME% is the raw, unlispified
+macro-captured text, hence the explicit LISPIFY-SYMBOL-NAME call below) --
+which happens to already cover every class for free:
+LISP_CLASS/LISP_EXTERNAL_CLASS/LISP_ABSTRACT_CLASS all also emit a
+DETAILED_SYMBOL_EXPORT_SC_ tag (scrape.h), so every class's own symbol
+already shows up here as an ordinary exported EXPOSE-SYMBOL.
 AUTO-EXPORTED-FUNCTIONS (see COLLECT-AUTO-EXPORTED-FUNCTIONS) supplies the
-one category that never gets a SYMBOL_EXTERNAL tag at all."
-  (let ((table (make-hash-table :test #'equal)))
-    (dolist (pkg packages-to-create) (setf (gethash (name% pkg) table) nil))
-    (dolist (s symbols)
-      (when (exported% s)
-        (push (lispify-symbol-name (lisp-name% s)) (gethash (package-str% s) table))))
-    (dolist (pn auto-exported-functions)
-      (push (cdr pn) (gethash (car pn) table)))
+one category that never gets a SYMBOL_EXTERNAL tag at all.  See
+COLLECT-PACKAGE-SYMBOL-NAMES's docstring for why SYMBOLS can contain
+genuine duplicates needing this dedup."
+  (let ((table (make-hash-table :test #'equal))
+        (seen (make-hash-table :test #'equal)))
+    (flet ((add (pkg name)
+             (let ((key (cons pkg name)))
+               (unless (gethash key seen)
+                 (setf (gethash key seen) t)
+                 (push name (gethash pkg table))))))
+      (dolist (pkg packages-to-create) (setf (gethash (name% pkg) table) nil))
+      (dolist (s symbols)
+        (when (exported% s)
+          (add (package-str% s) (lispify-symbol-name (lisp-name% s)))))
+      (dolist (pn auto-exported-functions)
+        (add (car pn) (cdr pn))))
     table))
 
 (defun generate-code-for-runtime-packages (packages-to-create symbols all-functions classes)
