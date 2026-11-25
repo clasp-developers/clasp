@@ -337,10 +337,10 @@ Compare the symbol against previous definitions of symbols - if there is a misma
 
 (defparameter *synthetic-metaclasses*
   (let ((table (make-hash-table :test #'equal)))
-    (dolist (entry (list (make-synthetic-metaclass "_lisp->_Roots._TheClass" "CL" "CLASS")
-                         (make-synthetic-metaclass "_lisp->_Roots._TheBuiltInClass" "CL" "BUILT-IN-CLASS")
-                         (make-synthetic-metaclass "_lisp->_Roots._TheStandardClass" "CL" "STANDARD-CLASS")
-                         (make-synthetic-metaclass "_lisp->_Roots._TheStructureClass" "CL" "STRUCTURE-CLASS")
+    (dolist (entry (list (make-synthetic-metaclass "_lisp->_Roots._TheClass" "COMMON-LISP" "CLASS")
+                         (make-synthetic-metaclass "_lisp->_Roots._TheBuiltInClass" "COMMON-LISP" "BUILT-IN-CLASS")
+                         (make-synthetic-metaclass "_lisp->_Roots._TheStandardClass" "COMMON-LISP" "STANDARD-CLASS")
+                         (make-synthetic-metaclass "_lisp->_Roots._TheStructureClass" "COMMON-LISP" "STRUCTURE-CLASS")
                          (make-synthetic-metaclass "_lisp->_Roots._TheDerivableCxxClass" "CORE" "DERIVABLE-CXX-CLASS")
                          (make-synthetic-metaclass "_lisp->_Roots._TheClbindCxxClass" "CORE" "CLBIND-CXX-CLASS")))
       (setf (gethash (cxx-expr% entry) table) entry))

@@ -1035,6 +1035,390 @@ void ~a::expose_to_clasp() {
                    (format sout "#endif // ~a_SYMBOLS~%" package))
                  symbols-by-package)))))
 
+;;; ---------------------------------------------------------------------------
+;;; Lisp-info generation: emit (a subset of) the same declarative Lisp forms
+;;; src/koga/scripts.lisp's :generate-lisp-info extracts by running and
+;;; introspecting a pidgin (-n, no-image) Clasp, directly from the scraper's
+;;; own merged data instead.  Feasible because :generate-lisp-info runs
+;;; *before* any kernel .lisp file loads -- everything it observes there is,
+;;; by construction, exactly what the C++ bootstrap layer (the scraper's own
+;;; domain) already provides.  Wired in as new, additional APP-CONFIG outputs
+;;; (see GENERATE-CODE) -- not replacing :generate-lisp-info's own files --
+;;; so they can be diffed against the real pidgin-generated ones first.
+
+(defun parse-lisp-name (lisp-name-string)
+  "LISP-NAME-STRING is the ~S-printed \"PKG:NAME\" string LISPIFY-CLASS-NAME
+(for classes) or MAKE-SYNTHETIC-METACLASS (for metaclasses) produces: a Lisp
+string literal, so it starts and ends with a literal \" and the payload in
+between is \"PKG:NAME\".  Strip those and split on the first colon.  Returns
+(values package-name symbol-name), both already in LISPIFY-SYMBOL-NAME form
+-- safe to print as bare, unescaped reader tokens."
+  (let* ((inner (subseq lisp-name-string 1 (1- (length lisp-name-string))))
+         (colon (position #\: inner)))
+    (values (subseq inner 0 colon) (subseq inner (1+ colon)))))
+
+(defun format-symbol-token (stream package-name symbol-name)
+  "Print PACKAGE-NAME::SYMBOL-NAME as a bare Lisp reader token -- both
+arguments are assumed already in LISPIFY-SYMBOL-NAME form (safe, no reader
+macro characters), matching every other place this scraper embeds a Lisp
+symbol name as text rather than printing an interned symbol object (the
+scraper has no access to the real runtime's packages to intern into)."
+  (format stream "~a::~a" package-name symbol-name))
+
+(defun format-parsed-lisp-name (stream lisp-name-string)
+  (multiple-value-bind (package name) (parse-lisp-name lisp-name-string)
+    (format-symbol-token stream package name)))
+
+(defun fmn-local-name (fmn)
+  "FMN's name local to its package, CLASS/NAME-qualified when CLASS% is set
+-- mirrors FUNCTION-METHOD-NAME-KEY (format.lisp) minus the package prefix,
+since callers here always combine this with PACKAGE% separately (via
+FORMAT-SYMBOL-TOKEN or as part of a dedup key that also tracks package%)."
+  (if (class% fmn)
+      (format nil "~a/~a" (class% fmn) (name% fmn))
+      (name% fmn)))
+
+(defvar *package-nickname-to-canonical%* nil
+  "Hash table (nickname string -> canonical package-name string), bound by
+GENERATE-CODE-FOR-RUNTIME-INFO from PACKAGES-TO-CREATE's own NICKNAMES%.
+PACKAGED-NAME's \"__\"-split fallback (format.lisp) lispifies a C++
+namespace prefix directly as a package name with no lookup at all, unlike
+every other PACKAGED-NAME case -- so a prefix like \"cmp__\" (COMPILER's
+nickname is \"CMP\") ends up tagged with the nickname instead of the
+package's real name.  FMN-EFFECTIVE-PACKAGE corrects it back."
+  )
+
+(defun fmn-effective-package (fmn)
+  "PACKAGE% as tagged, with two corrections Clasp's own symbol resolution
+applies that the tag-derived PACKAGE% can miss:
+
+1. If PACKAGE% is actually a NICKNAME of some other package (see
+*PACKAGE-NICKNAME-TO-CANONICAL%*), resolve to that package's real name --
+e.g. COMPILER's nickname CMP, from PACKAGED-NAME's \"__\"-split fallback
+blindly lispifying the C++ namespace prefix with no lookup at all.
+
+2. If NAME% (with no CLASS% qualifier) is already a standard COMMON-LISP
+external symbol, Clasp's own INTERN (EXPOSE_FUNCTION/WRAP_FUNCTION resolve
+the target symbol via COLON_SPLIT+INTERN, exactly like CL:INTERN) finds
+that symbol through PACKAGE%'s :USE of COMMON-LISP rather than creating a
+distinct one, no matter what package string the C++ tag names.  E.g.
+core__arrayp's tag-derived package is CORE, but CORE uses COMMON-LISP and
+COMMON-LISP already has ARRAYP, so Clasp binds COMMON-LISP:ARRAYP, never
+CORE:ARRAYP.  This scraper runs hosted on SBCL (see build.ninja's `lisp =
+sbcl`), a real ANSI implementation with the same standard symbol set Clasp
+pre-allocates, so checking this process's own COMMON-LISP package is a
+faithful mirror of Clasp's runtime behavior, not a guess."
+  (let ((pkg (or (and *package-nickname-to-canonical%*
+                       (gethash (package% fmn) *package-nickname-to-canonical%*))
+                 (package% fmn))))
+    (if (and (not (class% fmn))
+             (string/= pkg "COMMON-LISP")
+             (let ((sym (find-symbol (name% fmn) "COMMON-LISP")))
+               (and sym (eq (symbol-package sym) (find-package "COMMON-LISP")))))
+        "COMMON-LISP"
+        pkg)))
+
+(defun format-function-method-name-symbol (stream fmn)
+  "FMN is a FUNCTION-METHOD-NAME (see format.lisp) -- its PACKAGE%/NAME% are
+already in LISPIFY-SYMBOL-NAME form (PACKAGED-NAME's methods all lispify
+before storing), unlike EXPOSE-SYMBOL's LISP-NAME% (see
+COLLECT-PACKAGE-EXPORTS) which is the raw, unlispified macro-captured text."
+  (format-symbol-token stream (fmn-effective-package fmn) (fmn-local-name fmn)))
+
+(defun method-registered-names (m)
+  "The list of ONE or TWO FUNCTION-METHOD-NAMEs METHOD actually ends up
+bound under at runtime -- mirrors BUILD-NAMES/GENERATE-EXPOSE-INSTANCE-
+METHOD exactly: CLASS_::DEF loops over EVERY name in its NAMES_ argument,
+calling LISP_DEFINESINGLEDISPATCHMETHOD once per name, so when LISP-NAME%
+and BEST-LISP-NAME% differ (the common case -- BEST-METHOD-NAME
+unconditionally sets BEST-LISP-NAME%'s CLASS%, so they only coincide when
+an explicit CLASS/METHOD-qualified CL_LISPIFY_NAME_TAG override already
+matches that same class) BOTH the bare and CLASS/METHOD-qualified names get
+bound as separate single-dispatch generic functions -- e.g. LLVM-SYS has
+both bare ADD-CASE and the qualified SWITCH-INST/ADD-CASE, confirmed in the
+real pidgin dump.  Only when the keys already coincide (BUILD-NAMES' single-
+name NAMES_ case) is there just one."
+  (let ((lisp-name (lisp-name% m))
+        (best-lisp-name (best-lisp-name% m)))
+    (if (string= (function-method-name-key lisp-name) (function-method-name-key best-lisp-name))
+        (list best-lisp-name)
+        (list lisp-name best-lisp-name))))
+
+(defun collect-auto-exported-functions (all-functions classes)
+  "Every function/method/class-method name is exported unconditionally at
+runtime (WRAP-FUNCTION/WRAP-FUNCTION-SETF -> LISP_BYTECODE_DEFUN, whose
+autoExport parameter defaults true and is never overridden by any
+scraper-generated call site; single-dispatch methods go through
+core__ensure_single_dispatch_generic_function -> setf_symbolFunction, same
+unconditional binding) regardless of any SYMBOL_EXTERNAL/SYMBOL_INTERNAL
+tag -- which usually doesn't even exist for these names.  Returns a list of
+(package-name . symbol-name) conses, deduped by that pair, in no particular
+order.  CLASS-METHODS% (CL_DEF_CLASS_METHOD) are folded in here too, not
+treated as methods -- GENERATE-EXPOSE-CLASS-METHOD registers them via plain
+EXPOSE_FUNCTION, exactly like a free function.
+
+METHODS% (single-dispatch) use METHOD-REGISTERED-NAMES, not LISP-NAME%
+alone -- see that function's docstring for why a method can be bound under
+one or two distinct names.  CLASS-METHODS% have no such mechanism
+(GENERATE-EXPOSE-CLASS-METHOD never consults BEST-LISP-NAME%), so they stay
+on LISP-NAME%."
+  (let ((seen (make-hash-table :test #'equal))
+        (result nil))
+    (flet ((add (fmn)
+             (let ((key (cons (fmn-effective-package fmn) (fmn-local-name fmn))))
+               (unless (gethash key seen)
+                 (setf (gethash key seen) t)
+                 (push key result)))))
+      (dolist (f all-functions) (add (lisp-name% f)))
+      (maphash (lambda (ck class)
+                 (declare (ignore ck))
+                 (when (is-exposed-class class)
+                   (dolist (m (methods% class)) (mapc #'add (method-registered-names m)))
+                   (dolist (m (class-methods% class)) (add (lisp-name% m)))))
+               classes))
+    result))
+
+(defparameter +lisp-info-skip-packages+ '("COMMON-LISP" "KEYWORD")
+  "Packages :GENERATE-LISP-INFO's pidgin dump never emits a DEFPACKAGE for --
+they're built directly by the Lisp/C++ bootstrap itself, not meant to be
+redefined.")
+
+(defun collect-package-shadows (symbols)
+  "Return a hash table: package name string -> list of symbol-name strings
+(already LISPIFY-SYMBOL-NAME'd), for a DEFPACKAGE :SHADOW clause, from every
+symbol tagged SYMBOL_SHADOW_EXTERNAL (SHADOW%, set in MERGE-SYMBOL --
+e.g. GRAY's CLOSE/STREAMP/etc, shadowing the COMMON-LISP functions of the
+same name while still being exported like any other SYMBOL_EXTERNAL, since
+SYMBOL-SHADOW-EXTERNAL-TAG subclasses SYMBOL-EXTERNAL-TAG).  This is
+per-symbol shadowing, distinct from and additional to PACKAGE-TO-CREATE's
+own SHADOW% (populated from a package-level PACKAGE_SHADOW_TAG, which the
+original scraper's C++ codegen never needed to cross-reference against
+individual symbols)."
+  (let ((table (make-hash-table :test #'equal)))
+    (dolist (s symbols)
+      (when (shadow% s)
+        (push (lispify-symbol-name (lisp-name% s)) (gethash (package-str% s) table))))
+    table))
+
+(defun collect-package-interns (symbols)
+  "Return a hash table: package name string -> list of symbol-name strings
+(already LISPIFY-SYMBOL-NAME'd), from every EXPOSE-SYMBOL tagged plain
+SYMBOL_INTERNAL (SYMBOL_SC_, scrape.h) -- EXPORTED% is NIL for these
+(MERGE-SYMBOL only sets it T for SYMBOL-EXTERNAL-TAG and its subtypes), so
+they never show up in COLLECT-PACKAGE-EXPORTS at all.  They still need to
+exist as real interned symbols, though -- e.g.
+CORE:*DOCUMENTATION-POOL*/CORE:*ECHO-REPL-READ*/CORE:QUASIQUOTE are
+referenced directly by kernel .lisp source once it starts compiling, so
+the symbol has to already be there.
+
+GENERATE-CODE-FOR-RUNTIME-PACKAGES folds these into :EXPORT rather than a
+separate :INTERN clause -- technically over-exporting (these were never
+exported in the real pidgin-booted image), but deliberately so: simpler
+and more convenient for the packages that end up actually consuming this
+file than a package definition that's picky about matching the original's
+internal/external distinction exactly."
+  (let ((table (make-hash-table :test #'equal)))
+    (dolist (s symbols)
+      (unless (exported% s)
+        (push (lispify-symbol-name (lisp-name% s)) (gethash (package-str% s) table))))
+    table))
+
+(defun collect-package-exports (packages-to-create symbols auto-exported-functions)
+  "Return a hash table: package name string -> list of symbol-name strings
+(already LISPIFY-SYMBOL-NAME'd), for a DEFPACKAGE :EXPORT clause.  SYMBOLS
+only needs to supply the explicitly SYMBOL_EXTERNAL-tagged names (its own
+LISP-NAME% is the raw, unlispified macro-captured text, hence the explicit
+LISPIFY-SYMBOL-NAME call below) -- which happens to already cover every
+class for free: LISP_CLASS/LISP_EXTERNAL_CLASS/LISP_ABSTRACT_CLASS all also
+emit a DETAILED_SYMBOL_EXPORT_SC_ tag (scrape.h), so every class's own
+symbol already shows up here as an ordinary exported EXPOSE-SYMBOL.
+AUTO-EXPORTED-FUNCTIONS (see COLLECT-AUTO-EXPORTED-FUNCTIONS) supplies the
+one category that never gets a SYMBOL_EXTERNAL tag at all."
+  (let ((table (make-hash-table :test #'equal)))
+    (dolist (pkg packages-to-create) (setf (gethash (name% pkg) table) nil))
+    (dolist (s symbols)
+      (when (exported% s)
+        (push (lispify-symbol-name (lisp-name% s)) (gethash (package-str% s) table))))
+    (dolist (pn auto-exported-functions)
+      (push (cdr pn) (gethash (car pn) table)))
+    table))
+
+(defun generate-code-for-runtime-packages (packages-to-create symbols all-functions classes)
+  "See the design note at the top of this section.  Mirrors
+:generate-lisp-info's argv4 (runtime-packages.lisp): one DEFPACKAGE per
+PACKAGES-TO-CREATE entry (skipping +LISP-INFO-SKIP-PACKAGES+), with
+:USE/:NICKNAMES/:SHADOW taken directly from the PACKAGE-TO-CREATE object and
+:EXPORT computed by COLLECT-PACKAGE-EXPORTS.  Every value here prints as a
+STRING (~S), matching the original pidgin dump's own convention (built from
+PACKAGE-NAME/PACKAGE-NICKNAMES/SYMBOL-NAME, all of which return strings) --
+unlike the classes/functions/type-map files below, which use bare symbols.
+
+COLLECT-PACKAGE-INTERNS's names (plain interned-but-not-exported symbols
+like CORE:*DOCUMENTATION-POOL*) have no :GENERATE-LISP-INFO equivalent --
+the pidgin dump just walks every already-live symbol in the booted image,
+so they show up for free without needing their own declaration.
+Scraper-generated packages have to ask for them explicitly or they won't
+exist at all once kernel .lisp source starts referencing them -- folded
+into :EXPORT here rather than a separate :INTERN clause; see that
+function's docstring for why."
+  (let ((exports (collect-package-exports
+                   packages-to-create symbols
+                   (collect-auto-exported-functions all-functions classes)))
+        (shadows (collect-package-shadows symbols))
+        (interns (collect-package-interns symbols)))
+    (with-output-to-string (sout)
+      (format sout "(eval-when (:compile-toplevel)~%")
+      (dolist (pkg packages-to-create)
+        (unless (member (name% pkg) +lisp-info-skip-packages+ :test #'string=)
+          (format sout "(defpackage ~s~%" (name% pkg))
+          (format sout "  (:use~{ ~s~})~%" (packages-to-use% pkg))
+          (format sout "  (:nicknames~{ ~s~})~%" (nicknames% pkg))
+          (format sout "  (:shadow~{ ~s~})~%"
+                  (sort (union (copy-list (shadow% pkg))
+                               (copy-list (gethash (name% pkg) shadows)) :test #'string=)
+                        #'string<))
+          (format sout "  (:export~{ ~s~}))~%"
+                  (sort (union (copy-list (gethash (name% pkg) exports))
+                               (copy-list (gethash (name% pkg) interns)) :test #'string=)
+                        #'string<))))
+      (format sout ")~%"))))
+
+(defun generate-code-for-cxx-classes (sorted-classes)
+  "See the design note at the top of this section.  Mirrors
+:generate-lisp-info's argv5 (cxx-classes.lisp): one DEFCLASS per exposed
+class, base-before-subclass (SORTED-CLASSES, from SORT-CLASSES-BY-INHERITANCE
+-- the exact same order *all-cxx-classes* ends up in at runtime, since
+GENERATE-ALLOCATE-ALL-CLASSES/GENERATE-EXPOSE-METHODS-BATCH walk this same
+list to register each class in turn).  BASE-CLASS%/META-CLASS-OBJECT% were
+already resolved to real objects by RESOLVE-BASE-AND-META-CLASSES."
+  (with-output-to-string (sout)
+    (format sout "(progn~%")
+    (dolist (c sorted-classes)
+      (when (is-exposed-class c)
+        (format sout " (defclass ")
+        (format-parsed-lisp-name sout (lisp-name% c))
+        (format sout " (")
+        (when (base-class% c)
+          (format-parsed-lisp-name sout (lisp-name% (base-class% c))))
+        (format sout ") ()~%   (:metaclass ")
+        (format-parsed-lisp-name sout (lisp-name% (meta-class-object% c)))
+        (format sout "))~%")))
+    (format sout ")~%")))
+
+(defun collect-registered-function-names (all-functions classes)
+  "The dedup'd set of names CMP::REGISTER-GLOBAL-FUNCTION-DEF should be told
+about: every plain/extern function and class-method (see
+COLLECT-AUTO-EXPORTED-FUNCTIONS's docstring on why CLASS-METHODS% belongs
+here, not with single-dispatch methods), every SETF function as a
+(SETF NAME) entry (matching :generate-lisp-info's own convention), and every
+class's single-dispatch method name, deduped by package+name across every
+class -- the same generic-function name can appear on many classes'
+METHODS% independently.  Returns a list of (KIND FMN) where KIND is :PLAIN
+or :SETF and FMN is the FUNCTION-METHOD-NAME.
+
+METHODS% use METHOD-REGISTERED-NAMES, not LISP-NAME% alone -- see that
+function's docstring; CLASS-METHODS% stay on LISP-NAME% since they have no
+collision-renaming mechanism."
+  (let ((seen (make-hash-table :test #'equal))
+        (result nil))
+    (flet ((add (kind fmn)
+             (let ((key (list kind (fmn-effective-package fmn) (fmn-local-name fmn))))
+               (unless (gethash key seen)
+                 (setf (gethash key seen) t)
+                 (push (list kind fmn) result)))))
+      (dolist (f all-functions)
+        (add (if (typep f 'expose-defun-setf) :setf :plain) (lisp-name% f)))
+      (maphash (lambda (ck class)
+                 (declare (ignore ck))
+                 (when (is-exposed-class class)
+                   (dolist (m (methods% class))
+                     (dolist (name (method-registered-names m)) (add :plain name)))
+                   (dolist (m (class-methods% class)) (add :plain (lisp-name% m)))))
+               classes))
+    (nreverse result)))
+
+(defun generate-code-for-runtime-functions (all-functions classes)
+  "See the design note at the top of this section.  Mirrors
+:generate-lisp-info's argv6 (runtime-functions.lisp)."
+  (let ((entries (collect-registered-function-names all-functions classes)))
+    (with-output-to-string (sout)
+      (format sout "(eval-when (:compile-toplevel)~%")
+      (format sout " (mapcar (lambda (fname) (cmp::register-global-function-def 'defun fname))~%")
+      (format sout "   '(~%")
+      (dolist (entry entries)
+        (destructuring-bind (kind fmn) entry
+          (if (eq kind :setf)
+              (progn (format sout "     (setf ") (format-function-method-name-symbol sout fmn) (format sout ")~%"))
+              (progn (format sout "     ") (format-function-method-name-symbol sout fmn) (format sout "~%")))))
+      (format sout "     )))~%"))))
+
+(defun generate-code-for-type-map (sorted-classes)
+  "See the design note at the top of this section.  Mirrors
+:generate-lisp-info's argv9 (type-map.lisp, core:+type-header-value-map+),
+reusing GENERATE-GC-TYPEQ's exact classification/stamp arithmetic
+(HIGHEST-STAMP-CLASS, STAMP-VALUE, ADJUST-STAMP) and emitting a literal Lisp
+hash table instead of ADD_SINGLE_TYPEQ_TEST/ADD_RANGE_TYPEQ_TEST C++ macro
+calls.
+
+Known gap: GENERATE-GC-TYPEQ's own filter also includes a handful of bare,
+non-LISP_CLASS-tagged analyzer KIND records whose root traces to core::T_O
+or asttooling's RecursiveASTVisitor base.  Those have no LISP-NAME% at all
+-- the scraper never saw a class-symbol for them; C++ resolves their
+static_classSymbol() via template dispatch on a type the scraper never
+scraped, not via anything scraped -- so they're skipped here (restricted to
+IS-EXPOSED-CLASS) rather than guessed at.
+
+The values stored are NOT the raw STAMP-VALUE/ADJUST-STAMP the C++ macros
+are handed -- ADD_SINGLE_TYPEQ_TEST/ADD_RANGE_TYPEQ_TEST's own `stamp`
+parameter is dead code inside those macros.  The real runtime value comes
+from a separate template, GenerateTypeqHeaderValue<T>() (gctools, in
+memoryManagement.h), which left-shifts GCStamp<T>::StampWtag (== our
+STAMP-VALUE, confirmed via GENERATE-GC-ENUM's own STAMPWTAG_X and the no-op
+ADJUST_STAMP macro) by (general_mtag_shift - fixnum_shift) = (3 - 2) = 1 --
+converting the GC's own mtag-shifted stamp into the fixnum-shifted form
+Lisp code compares core:instance-stamp against.  Hence the extra ASH below.
+
+The range's high end uses (STAMP-VALUE HIGH-CLASS), not a bare
+(ADJUST-STAMP HIGH-STAMP) -- ADJUST-STAMP's WTAG argument defaults to
++MAX-WTAG+, which is wrong for \"rack\"-based classes (CLASS-WTAG's special
+case for core::Instance_O/core::FuncallableInstance_O/clbind::ClassRep_O,
+using +RACK-WTAG+ instead).  GENERATE-GC-TYPEQ has this exact same bare
+ADJUST-STAMP call, but it's harmless there -- ADD_RANGE_TYPEQ_TEST's
+argument is dead C++ macro code, same as above.  Here the value is actually
+used, so getting HIGH-CLASS's own wtag right (via STAMP-VALUE's normal
+class-type dispatch, same as every other class in this table) matters --
+e.g. core:instance's range tops out at clbind:class-rep, a rack-based
+class, not some ordinary +header-wtag+ one."
+  (with-output-to-string (sout)
+    (format sout "(in-package #:core)~%")
+    (format sout "(eval-when (:compile-toplevel)~%")
+    (format sout "(defparameter +type-header-value-map+~%")
+    (format sout "  (let ((table (make-hash-table :test (function eq))))~%")
+    (dolist (c sorted-classes)
+      (when (is-exposed-class c)
+        (multiple-value-bind (high-stamp high-class) (highest-stamp-class c)
+          (format sout "    (setf (gethash '")
+          (format-parsed-lisp-name sout (lisp-name% c))
+          (format sout " table) ")
+          (if (eq (stamp% c) high-stamp)
+              (format sout "~d)~%" (ash (stamp-value c) 1))
+              (format sout "'(~d . ~d))~%" (ash (stamp-value c) 1) (ash (stamp-value high-class) 1))))))
+    (format sout "    table)))~%")))
+
+(defun generate-code-for-runtime-info (packages-to-create all-functions symbols classes)
+  "Entry point for the four new outputs described at the top of this
+section.  Returns (values packages-code classes-code functions-code
+type-map-code)."
+  (let ((sorted-classes (sort-classes-by-inheritance classes))
+        (*package-nickname-to-canonical%* (make-hash-table :test #'equal)))
+    (dolist (pkg packages-to-create)
+      (dolist (nick (nicknames% pkg))
+        (setf (gethash nick *package-nickname-to-canonical%*) (name% pkg))))
+    (values (generate-code-for-runtime-packages packages-to-create symbols all-functions classes)
+            (generate-code-for-cxx-classes sorted-classes)
+            (generate-code-for-runtime-functions all-functions classes)
+            (generate-code-for-type-map sorted-classes))))
+
 (defun generate-code-for-enums (enums)
   (declare (optimize (speed 3)))
   ;; Uniqify the symbols
@@ -1450,6 +1834,16 @@ static void* OBJ_DEALLOCATOR_table[] = {~%")
                     (getf app-config :expose_inc_h))
   (write-if-changed (generate-code-for-terminators terminators)
                     (getf app-config :terminators_inc_h))
+  (multiple-value-bind (runtime-packages-code cxx-classes-code runtime-functions-code type-map-code)
+      (generate-code-for-runtime-info packages-to-create all-functions symbols classes)
+    (when (getf app-config :runtime_packages_scraped_lisp)
+      (write-if-changed runtime-packages-code (getf app-config :runtime_packages_scraped_lisp)))
+    (when (getf app-config :cxx_classes_scraped_lisp)
+      (write-if-changed cxx-classes-code (getf app-config :cxx_classes_scraped_lisp)))
+    (when (getf app-config :runtime_functions_scraped_lisp)
+      (write-if-changed runtime-functions-code (getf app-config :runtime_functions_scraped_lisp)))
+    (when (getf app-config :type_map_scraped_lisp)
+      (write-if-changed type-map-code (getf app-config :type_map_scraped_lisp))))
   (when use-precise
     (write-if-changed (generate-gc-code classes gc-managed-types forwards)
                       (getf app-config :clasp_gc_cc)))

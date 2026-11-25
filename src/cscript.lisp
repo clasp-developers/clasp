@@ -28,7 +28,11 @@
            #@"rename-methods.sexp"
            #@"source_info_inc.h"
            #@"symbols_scraped_inc.h"
-           #@"terminators_inc.h")
+           #@"terminators_inc.h"
+           #@"runtime_packages_scraped.lisp"
+           #@"cxx_classes_scraped.lisp"
+           #@"runtime_functions_scraped.lisp"
+           #@"type_map_scraped.lisp")
 
 (k:sources :install-code
            #~"bdwgc/include/"
