@@ -52,7 +52,6 @@ THE SOFTWARE.
 #include <clasp/llvmo/insertPoint.h>
 #include <clasp/llvmo/debugLoc.h>
 #include <clasp/llvmo/llvmoDwarf.h>
-#include <clasp/llvmo/clbindLlvmExpose.h>
 #include <clasp/llvmo/debugInfoExpose.h>
 #include <clasp/llvmo/intrinsics.h>
 #include <clasp/llvmo/claspLinkPass.h>
@@ -483,7 +482,6 @@ void LlvmoExposer_O::expose(core::LispPtr lisp, core::Exposer_O::WhatToExpose wh
     initialize_llvm();
     initialize_ClaspJIT();
     initialize_llvmo_expose();
-    initialize_clbind_llvm_expose();
     initialize_dwarf_constants();
 #ifdef USE_JITLINKER
 #error "Define a different code-model"
