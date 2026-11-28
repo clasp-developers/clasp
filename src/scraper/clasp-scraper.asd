@@ -17,7 +17,6 @@ into one declarative description and used to generate code
                (:file "parse")
                (:file "tags")
                (:file "extract-tags")
-               (:file "sif-file")
                (:file "conditions")
                (:file "sourcepos")
                (:file "interpret-tags")
