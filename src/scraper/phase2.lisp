@@ -2,8 +2,9 @@
 
 ;;; ---------------------------------------------------------------------------
 ;;; Phase 2: merge every file's FILE-UNIT (plus, optionally, the separate
-;;; static analyzer's raw GC-layout tag stream) into an 11-value
-;;; declarative shape consumed by code-generator.lisp.
+;;; static analyzer's raw GC-layout tag stream) into the 12-value
+;;; declarative shape consumed by code-generator.lisp. See MERGE-UNITS'
+;;; own docstring below for what each of the 12 is.
 ;;;
 ;;; Functions and methods arrive from phase 1 already fully resolved (real
 ;;; CSCRAPE objects, names and lambda-lists and all -- see pending.lisp); the
@@ -139,8 +140,62 @@ the right global list, the same pushnew-by-lisp-name way as methods."
   "UNITS is a list of FILE-UNIT objects (one per scraped source file).
 ANALYZER-TAGS, if given, is the flat raw tag list read from the separate
 static analyzer's combined .sif (TAGS:FORWARDS-TAG / TAGS:CLASS-KIND / ... --
-unchanged legacy format, read with CSCRAPE:READ-SIF-FILE).  Returns 11 values
-describing the primitive Clasp."
+unchanged legacy format, read with CSCRAPE:READ-SIF-FILE).  Returns 12
+values describing the primitive Clasp:
+
+1. PACKAGES-TO-CREATE -- list of PACKAGE-TO-CREATE objects, one per
+   NAMESPACE_PACKAGE_ASSOCIATION-registered package (NAME%/PACKAGES-TO-USE%/
+   NICKNAMES%/SHADOW%, the latter three from any preceding PACKAGE_USE/
+   PACKAGE_NICKNAME/PACKAGE_SHADOW tags), topologically sorted by :USE
+   dependency (ORDER-PACKAGES-BY-USE) so a package using another always
+   comes later.
+2. FUNCTIONS -- list of EXPOSE-DEFUN/EXPOSE-EXTERN-DEFUN objects (plain
+   CL_DEFUN/CL_EXTERN_DEFUN-tagged free functions), deduped by lisp-name
+   across files.
+3. SETF-FUNCTIONS -- same, but EXPOSE-DEFUN-SETF/EXPOSE-EXTERN-DEFUN-SETF
+   objects (CL_DEFUN_SETF-tagged, registered as (SETF NAME)).
+4. SYMBOLS -- list of EXPOSE-SYMBOL objects: explicit symbol declarations
+   from SYMBOL_SC_/SYMBOL_EXPORT_SC_/SYMBOL_EXPORT/SYMBOL_SHADOW_EXPORT_SC_/
+   DETAILED_SYMBOL_EXPORT_SC_/INTERN_ tags (including the one every
+   LISP_CLASS/LISP_EXTERNAL_CLASS/LISP_ABSTRACT_CLASS emits for its own
+   class symbol) -- NOT functions/methods, which are auto-exported by a
+   wholly separate runtime mechanism never requiring one of these tags at
+   all (see CODE-GENERATOR.LISP's COLLECT-AUTO-EXPORTED-FUNCTIONS).  Deduped
+   by CHECK-SYMBOL-AGAINST-PREVIOUS: true repeats of the same C++ identity
+   are dropped, but distinct C++ identities that happen to share a
+   Lisp-visible name (e.g. COMMON-LISP:COMPLEX) are both kept -- see the
+   \"Two phases\" section of README.md.
+5. CLASSES -- hash table, class-key -> class object: either an
+   EXPOSED-INTERNAL-CLASS/EXPOSED-EXTERNAL-CLASS (from a
+   LISP_CLASS/LISP_ABSTRACT_CLASS/LISP_EXTERNAL_CLASS tag; redeclarations
+   across files already folded together by MERGE-CLASS) or a bare,
+   analyzer-only KIND (a C++ type the static analyzer knows the GC layout
+   of but no macro tag ever exposed to Lisp).  By the time MERGE-UNITS
+   returns, every class has also had its STAMP%/DIRECT-SUBCLASSES%
+   (step 7's CALCULATE-CLASS-STAMPS-AND-FLAGS) and BASE-CLASS%/
+   META-CLASS-OBJECT% (RESOLVE-BASE-AND-META-CLASSES) filled in.
+6. GC-MANAGED-TYPES -- hash table, C++ type string -> KIND object, for
+   GC-managed types that are never classes at all: the analyzer's
+   CONTAINER-KIND/BITUNIT-CONTAINER-KIND records (e.g. the GCVector/GCArray
+   storage backing Lisp vectors) plus any explicit GC_MANAGED_TYPE tags.
+7. ENUMS -- list of enum groups, one per CL_BEGIN_ENUM/CL_VALUE_ENUM*/
+   CL_END_ENUM tag run, deduped by the begin-tag's symbol.
+8. PREGCSTARTUPS -- CL_PRE_GC_STARTUP-tagged function records (run before
+   the GC is up).
+9. INITIALIZERS -- CL_INITIALIZER-tagged function records (run during
+   normal bootstrap initialization).
+10. EXPOSES -- CL_EXPOSE-tagged function records (run during the
+    expose-classes-and-methods pass).
+11. TERMINATORS -- CL_TERMINATOR-tagged function records (run at
+    shutdown).
+12. FORWARDS -- the static analyzer's own FORWARDS-TAG list (forward-
+    declared/incomplete C++ types it saw but couldn't fully analyze),
+    passed through unmerged -- ANALYZER-TAGS is the only source for this
+    one; UNITS never contributes to it.
+
+8 through 11 are each collected into one of the four generated
+pre_gc_startup_inc.h/initializers_inc.h/expose_inc.h/terminators_inc.h
+files; see \"What it generates\" in README.md."
   (let ((state (make-p2-state)))
     ;; 1. namespace<->package tables and package registration
     (dolist (unit units)
