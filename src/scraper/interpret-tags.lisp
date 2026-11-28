@@ -480,68 +480,43 @@ the base name with its namespace in the C++ source (e.g. core::General_O instead
 
 ;;; ---------------------------------------------------------------------------
 ;;; INTERPRET-KIND-TAG is the static analyzer's own per-class-record
-;;; interpretation: reused unchanged (via MERGE-ANALYZER-TAG in phase2.lisp)
-;;; for folding a CLASS-KIND/TEMPLATED-KIND/CONTAINER-KIND/BITUNIT-CONTAINER-
-;;; KIND record into the CLASSES/GC-MANAGED-TYPES hash.  It recurses into a
-;;; kind-tag's nested FIXED-FIELD/VARIABLE-* children via INTERPRET-TAG, so
-;;; that generic and those six methods are the only pieces of the old global
-;;; per-tag dispatch still here -- everything else that used to dispatch on
-;;; INTERPRET-TAG (functions, methods, classes, symbols, enums, package
-;;; registration, modifier-tag latching...) is now local, per-file work done
-;;; directly in phase1.lisp, with no generic-function dispatch involved.
+;;; interpretation, for interpreting a
+;;; CLASS-KIND/TEMPLATED-KIND/CONTAINER-KIND/BITUNIT-CONTAINER-KIND record.
+;;; It recurses into a kind-tag's nested FIXED-FIELD/VARIABLE-* children via
+;;; INTERPRET-TAG, used only here. Most tag interpretation is actually done in
+;;; phase1.lisp.
 
-(defstruct (tag-interpreter-state (:conc-name "STATE-"))
-  (cur-kind nil))
+(defgeneric interpret-tag (tag kind))
 
-(defgeneric interpret-tag (tag state))
-
-(defun interpret-kind-tag (tag state table)
-  (let ((kind (make-instance 'kind :tag% tag))
-        (key (tags:stamp-key tag)))
-    (unless (gethash key table)
-      (setf (gethash key table) kind))
-    (setf (state-cur-kind state) kind)
+(defun interpret-kind-tag (tag)
+  (let ((kind (make-instance 'kind :tag% tag)))
     ;; Inner records (fixed-field, variable-*) are nested in the
-    ;; kind-tag's :contains slot rather than appearing as sibling
-    ;; top-level tags. Dispatch them here so the existing per-class
-    ;; interpret-tag methods (which read state-cur-kind) keep working.
+    ;; kind-tag's :contains slot.
     (dolist (child (tags:contains tag))
-      (interpret-tag child state))
-    (setf (state-cur-kind state) nil)))
+      (interpret-tag child kind))
+    kind))
 
-(defmethod interpret-tag ((tag tags:fixed-field) state)
-  (let ((kind (state-cur-kind state)))
-    (assert (not (null kind)))
-    (assert (null (variable-info% kind)))
-    (setf (fixed-fields% kind) (nconc (fixed-fields% kind) (list tag)))))
+(defmethod interpret-tag ((tag tags:fixed-field) kind)
+  (assert (null (variable-info% kind)))
+  (setf (fixed-fields% kind) (nconc (fixed-fields% kind) (list tag))))
 
-(defmethod interpret-tag ((tag tags:variable-bit-array0) state)
-  (let ((kind (state-cur-kind state)))
-    (assert (not (null kind)))
-    (assert (null (variable-info% kind)))
-    (setf (variable-info% kind) tag)))
-(defmethod interpret-tag ((tag tags:variable-array0) state)
-  (let ((kind (state-cur-kind state)))
-    (assert (not (null kind)))
-    (assert (null (variable-info% kind)))
-    (setf (variable-info% kind) tag)))
-(defmethod interpret-tag ((tag tags:variable-capacity) state)
-  (let ((kind (state-cur-kind state)))
-    (assert (not (null kind)))
-    (assert (not (null (variable-info% kind))))
-    (assert (null (variable-capacity% kind)))
-    (setf (variable-capacity% kind) tag)))
-(defmethod interpret-tag ((tag tags:variable-field) state)
-  (let ((kind (state-cur-kind state)))
-    (assert (not (null kind)))
-    (assert (not (null (variable-info% kind))))
-    (assert (not (null (variable-capacity% kind))))
-    (assert (listp (variable-fields% kind)))
-    (setf (variable-fields% kind) (nconc (variable-fields% kind) (list tag)))))
-(defmethod interpret-tag ((tag tags:variable-field-only) state)
-  (let ((kind (state-cur-kind state)))
-    (assert (not (null kind)))
-    (assert (not (null (variable-info% kind))))
-    (assert (not (null (variable-capacity% kind))))
-    (assert (null (variable-fields% kind)))
-    (setf (variable-fields% kind) tag)))
+(defmethod interpret-tag ((tag tags:variable-bit-array0) kind)
+  (assert (null (variable-info% kind)))
+  (setf (variable-info% kind) tag))
+(defmethod interpret-tag ((tag tags:variable-array0) kind)
+  (assert (null (variable-info% kind)))
+  (setf (variable-info% kind) tag))
+(defmethod interpret-tag ((tag tags:variable-capacity) kind)
+  (assert (not (null (variable-info% kind))))
+  (assert (null (variable-capacity% kind)))
+  (setf (variable-capacity% kind) tag))
+(defmethod interpret-tag ((tag tags:variable-field) kind)
+  (assert (not (null (variable-info% kind))))
+  (assert (not (null (variable-capacity% kind))))
+  (assert (listp (variable-fields% kind)))
+  (setf (variable-fields% kind) (nconc (variable-fields% kind) (list tag))))
+(defmethod interpret-tag ((tag tags:variable-field-only) kind)
+  (assert (not (null (variable-info% kind))))
+  (assert (not (null (variable-capacity% kind))))
+  (assert (null (variable-fields% kind)))
+  (setf (variable-fields% kind) tag))

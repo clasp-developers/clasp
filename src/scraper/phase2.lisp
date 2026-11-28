@@ -61,9 +61,11 @@ classes/gc-managed-types hashes."
   (etypecase tag
     (tags:forwards-tag (push tag (p2-forwards state)))
     ((or tags:class-kind tags:templated-kind)
-     (interpret-kind-tag tag (make-tag-interpreter-state) (p2-classes state)))
+     (setf (gethash (tags:stamp-key tag) (p2-classes state))
+           (interpret-kind-tag tag)))
     ((or tags:container-kind tags:bitunit-container-kind)
-     (interpret-kind-tag tag (make-tag-interpreter-state) (p2-gc-managed-types state)))))
+     (setf (gethash (tags:stamp-key tag) (p2-gc-managed-types state))
+           (interpret-kind-tag tag)))))
 
 (defun merge-class (pc state)
   (let* ((tag (pc-primary-tag pc))
