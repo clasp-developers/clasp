@@ -3,49 +3,12 @@
 ;;; ---------------------------------------------------------------------------
 ;;; Phase 1 (per source file) output.
 ;;;
-;;; Most of what the old INTERPRET-TAG dispatch did per tag only needs LOCAL
-;;; context: the tag macro's own text, plus whatever modifier tags (docstring,
-;;; lambda-list, name override...) are latched directly above it in the same
-;;; file, plus the enclosing "namespace X { ... }"/"current class" the file is
-;;; nested in at that point.  None of that needs any other source file.
-;;;
-;;; This used to also defer function/method name resolution (packaged Lisp
-;;; name, owning class) on the theory that it needed the global
-;;; namespace->package table and/or the global class table.  It doesn't: a
-;;; method's CL_DEFMETHOD_TAG et al. always sit in the same preprocessed file
-;;; as the LISP_CLASS_TAG for the class they extend (you cannot define an
-;;; out-of-line C++ method, or write one in-body, without the full class
-;;; definition in scope -- a language guarantee, checked empirically against
-;;; every real .sif in the tree: 0 of ~150 qualified ClassName::method(...)
-;;; definitions reference a class absent from their own file).  Likewise every
-;;; namespace a file actually uses in a real tag has its
-;;; NAMESPACE_PACKAGE_ASSOCIATION_TAG in that same file (checked against all
-;;; 176 real .sif files, 0 exceptions) -- a strong project convention (every
-;;; namespace's association lives in a foundational header pulled in
-;;; transitively by anything that uses the namespace), not a language
-;;; guarantee, so PACKAGED-NAME is still computed defensively: if some future
-;;; namespace violates the convention, PACKAGED-NAME's own "couldn't find
-;;; package" error fires immediately in phase 1 against the file that
-;;; violated it, rather than silently deferring to a phase that can't localize
-;;; the mistake.
-;;;
-;;; So phase 1 builds the real, final CSCRAPE function/method objects directly
-;;; -- everything except a method's :CLASS% slot, which must point at the
-;;; single canonical class object phase 2 produces for that class-key (that
-;;; object's identity is genuinely global: its GC layout "kind" data comes
-;;; from the separate static analyzer, and the same class can be redeclared,
-;;; not always identically, via #include in many files -- see the dedup/merge
-;;; logic in phase2.lisp's MERGE-CLASS, unchanged here).  A method is captured
-;;; as (CLASS-KEY object) (a 2-element list, not a dotted pair -- the generic
-;;; serializer below only round-trips proper lists); phase 2 just looks
-;;; CLASS-KEY up once the classes are merged and attaches it -- no
-;;; re-parsing, no re-resolving names.
-;;;
-;;; Two categories remain genuinely cross-file and stay deferred as "pending"
-;;; records exactly as before:
+;;; Almost all scraper info is per-translation-unit. For example, to define an
+;;; exposed member function with CL_DEFMETHOD, the class must be in scope
+;;; (probably #include'd) so all the necessary information is available.
+;;; There are two exceptions:
 ;;;   - classes (PENDING-CLASS): need the analyzer's GC layout data, merged in
-;;;     from a wholly separate tool's output, plus cross-file redeclaration
-;;;     dedup.
+;;;     from the analyzer's output, plus cross-file redeclaration dedup.
 ;;;   - symbols (PENDING-SYMBOL): a symbol can be declared/exported in one file
 ;;;     and referenced/shadowed in another with no structural link forcing
 ;;;     co-location, so cross-file dedup (CHECK-SYMBOL-AGAINST-PREVIOUS) is
@@ -97,7 +60,7 @@ and merges across every file."))
 
 ;;; ---------------------------------------------------------------------------
 ;;; Generic CLOS instance <-> s-expression serialization, same idea as
-;;; src/scraper/sif-file.lisp's TAG->SEXP/SEXP->TAG (which is itself fully
+;;; layout-tags's sif-file.lisp's TAG->SEXP/SEXP->TAG (which is itself fully
 ;;; generic over any CLOS class via closer-mop), just parameterized on our own
 ;;; package instead of being hardwired to :TAGS.  We reuse it for both our own
 ;;; PENDING-*/FILE-UNIT classes and for TAGS:* instances nested inside them

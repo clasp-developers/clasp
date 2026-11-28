@@ -1,21 +1,13 @@
 (in-package :cscrape)
 
 ;;; ---------------------------------------------------------------------------
-;;; These two names -- GENERATE-SIF and GENERATE-HEADERS -- are what koga's
-;;; generated ninja rules actually call, by name, via
-;;; (uiop:symbol-call "CSCRAPE" "GENERATE-SIF"/"GENERATE-HEADERS" ...)
-;;; (see src/koga/scripts.lisp's :generate-sif/:generate-headers methods).
-;;; Rather than touch koga, the per-file/merge pipeline (phase1.lisp,
-;;; phase2.lisp, pending.lisp) is wired in under these same two names, with
-;;; the same argument conventions koga already passes.  GENERATE-SIF keeps
-;;; its name despite no longer writing a raw tag dump -- koga's :generate-sif
-;;; rule only ever passes it $out and $in, with no clasp-code-path/
-;;; clasp-sys-path, so its signature has to stay 2 args.
+;;; GENERATE-SIF and GENERATE-HEADERS are the entry points used by Koga.
 
 (defun generate-sif (out in)
   "Phase 1: scrape preprocessed file IN into a FILE-UNIT (INTERPRET-FILE-TAGS,
 pending.lisp) -- locally resolved except for the cross-file bits (see
-pending.lisp) -- and write it to OUT (WRITE-UNIT-FILE)."
+pending.lisp) -- and write it to OUT (WRITE-UNIT-FILE).
+The name is a legacy misnomer, as it writes a FILE-UNIT rather than a SIF."
   (let* ((bufs (read-entire-file in))
          (tags (process-all-recognition-elements bufs)))
     (let ((source-info (gather-source-files tags)))

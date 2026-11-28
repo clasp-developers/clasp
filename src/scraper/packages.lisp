@@ -2,24 +2,6 @@
 ;;; system, which this system depends on -- see src/layout-tags/packages.lisp.
 ;;; This file extends TAGS with this scraper's own C++-macro-tag classes and
 ;;; utility exports, and defines CSCRAPE -- this system's own package.
-;;; Everything in this tree (the scanner/parser/name-resolution/code-generator
-;;; layer in foundation/parse/tags/extract-tags/sif-file/conditions/sourcepos/
-;;; interpret-tags/format/csubst/code-generator, and the per-file-scrape-then-
-;;; merge pipeline in pending/phase1/phase2/scraper) lives in CSCRAPE -- there
-;;; is no separate package for the newer per-file pipeline; it was split out
-;;; as SCRAPER2 for a while during development (to allow side-by-side A/B
-;;; testing against the single-global-pass predecessor this replaced) and
-;;; merged back in once that predecessor was gone for good.
-;;;
-;;; Extending TAGS uses plain EXPORT rather than a second DEFPACKAGE, for the
-;;; same reason src/scraper/packages.lisp does: DEFPACKAGE treats its :export
-;;; list as the complete specification of a package's exports, so a second
-;;; call that omits clasp-layout-tags' own exports (#:tag, #:source-tag,
-;;; #:forwards-tag, #:write-sif-file/#:read-sif-file, #:file%/#:line%/
-;;; #:character-offset%, #:identifier/#:source-pos, the static-analyzer tag
-;;; exports) would trigger SBCL's package-variance warning.  Plain EXPORT
-;;; calls are purely additive and have no such "complete specification"
-;;; semantics.
 
 (defpackage "CSCRAPE"
   (:use :cl)

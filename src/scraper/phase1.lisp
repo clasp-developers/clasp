@@ -3,12 +3,13 @@
 ;;; ---------------------------------------------------------------------------
 ;;; Phase 1: interpret one file's flat tag list into a FILE-UNIT.
 ;;;
-;;; This is structurally the same state machine as
-;;; src/scraper/interpret-tags.lisp's INTERPRET-TAG dispatch -- a single
-;;; sequential walk tracking "what namespace/class are we textually inside,
-;;; what modifier tags are latched directly above the next real tag" -- just
-;;; scoped to one file, and stopping short of anything that needs the global
-;;; namespace->package table or the global class table (see pending.lisp).
+;;; Tags form a simple imperative language interpreted by this state machine.
+;;; For example CL_LISPIFY_NAME gets a name ready, and then CL_DEFUN (or w/e)
+;;; reads a name from the state if there is one.
+;;; Phase 1 interprets one preprocessed translation unit into a FILE-UNIT;
+;;; the FILE-UNITs from Clasp's translation units are then combined in phase 2.
+;;; Some declarations require information across translation units. For these
+;;; we make "pending" objects. See pending.lisp for more details.
 
 (defstruct (p1-state (:conc-name "P1-"))
   (cur-lambda nil)
@@ -30,8 +31,7 @@
   ;; dedups again across files the same way.
   (gc-managed-types (make-hash-table :test #'equal))
   ;; local namespace/package-id -> package-str map, built from this file's own
-  ;; NAMESPACE_PACKAGE_ASSOCIATION_TAGs as they're seen -- see pending.lisp's
-  ;; discussion of why this is safe to resolve locally.
+  ;; NAMESPACE_PACKAGE_ASSOCIATION_TAGs as they're seen.
   (packages (make-hash-table :test #'equal))
   (functions nil) (methods nil) (class-methods nil) (classes nil) (symbols nil) (enums nil)
   (pregcstartups nil) (initializers nil) (exposes nil) (terminators nil)
@@ -47,8 +47,6 @@
         (p1-cur-unwind-coop state) nil
         (p1-cur-priority state) nil
         (p1-cur-name state) nil))
-
-;;; context / modifier latches -- identical in spirit to interpret-tags.lisp
 
 (defmethod interpret-tag1 ((tag tags:namespace-tag) state)
   (setf (p1-cur-namespace-tag state) tag))
@@ -82,7 +80,7 @@
 (defmethod interpret-tag1 ((tag tags:forwards-tag) state)
   (push tag (p1-forwards state)))
 
-;;; package registration -- locally buildable in full (see pending.lisp); the
+;;; package registration -- locally buildable in full; the
 ;;; namespace<->package association fact itself is also kept raw, for phase 2
 ;;; to fold into the global tables.
 
@@ -104,7 +102,7 @@
         (p1-cur-package-shadow-tags state) nil
         (p1-cur-package-nickname-tags state) nil))
 
-;;; functions / extern functions -- fully resolved locally; see pending.lisp.
+;;; functions / extern functions
 
 (defmethod interpret-tag1 ((tag tags:cl-defun-tag) state)
   (error-if-bad-expose-info-setup
@@ -243,12 +241,6 @@
                    :docstring% docstring :docstring-long% docstring-long))
             (p1-methods state))))
   (reset-function-latches state))
-
-;; NB: TAGS:CLASP-DEFMETHOD-TAG has no handler in extract-tags.lisp's
-;; *tag-handlers* (its DEFINE-TAG-HANDLER call is #+(or)'d out in tags.lisp),
-;; so it is never actually produced by the scanner; no INTERPRET-TAG1 method
-;; is needed for it here, matching the original interpret-tags.lisp's only
-;; nominal (but dead) support for it.
 
 (defmethod interpret-tag1 ((tag tags:cl-def-class-method-tag) state)
   (error-if-bad-expose-info-setup

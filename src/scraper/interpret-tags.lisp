@@ -10,14 +10,6 @@
 ;;; BEST-METHOD-NAME/ENSURE-FUNCTION-METHOD-NAME, and INTERPRET-KIND-TAG (the
 ;;; static analyzer's own per-class-record interpretation, reused unchanged
 ;;; by MERGE-ANALYZER-TAG in phase2.lisp).
-;;;
-;;; This file used to also hold the single global INTERPRET-TAG dispatch that
-;;; walked one big flat tag list from every file at once; phase1.lisp (local,
-;;; per-file interpretation) and phase2.lisp (the cross-file merge) replaced
-;;; that entirely, so it isn't here anymore.  Only the two code paths that
-;;; dispatch still exist because INTERPRET-KIND-TAG itself still calls
-;;; INTERPRET-TAG recursively, on a KIND record's nested FIXED-FIELD/
-;;; VARIABLE-* children -- see MERGE-ANALYZER-TAG for the entry point.
 
 (define-condition bad-cl-defun/defmethod ()
   ((tag :initarg :tag :accessor tag)
@@ -140,8 +132,7 @@
    ;; that C++ base was never itself LISP_CLASS-tagged (a legitimate, silently
    ;; tolerated case -- see CALCULATE-CLASS-STAMPS-AND-FLAGS's own identical
    ;; tolerance for an unresolvable super-class-key).  META-CLASS-OBJECT% is
-   ;; the SYNTHETIC-METACLASS META-CLASS% names -- always resolved, never NIL,
-   ;; because that lookup errors instead (see LOOKUP-SYNTHETIC-METACLASS).
+   ;; the SYNTHETIC-METACLASS that META-CLASS% names.
    (base-class% :initform nil :accessor base-class%)
    (meta-class-object% :initform nil :accessor meta-class-object%)))
 
@@ -306,13 +297,9 @@ SYMBOL is only a genuine duplicate (dropped) when one with the same
 C++-NAME% is already in that list -- the common case there being the same
 macro tag, living in a shared header, scraped once per translation unit
 that #includes it, with no new information in the repeat.  When that
-match is found, warn on any mismatch in export/shadow status against it
-(a real inconsistency, unlike two distinct C++-NAME%s under one Lisp name,
-which is not).
+match is found, warn on any mismatch in export/shadow status against it.
 
-Returns T if SYMBOL should be kept, NIL if it's a genuine repeat (callers
-should drop it -- its consistency with the first occurrence has still
-been checked above)."
+Returns T if SYMBOL should be kept, NIL if it's a genuine repeat."
   (let* ((key (format nil "~a/~a" (package% symbol) (lisp-name% symbol)))
          (previous-list (gethash key previous-symbols))
          (same-cxx (find (c++-name% symbol) previous-list :key #'c++-name% :test #'string=)))
@@ -333,19 +320,12 @@ been checked above)."
 
 ;;; ---------------------------------------------------------------------------
 ;;; Metaclasses.  META-CLASS% on an EXPOSED-CLASS is always a raw C++
-;;; expression string (MAYBE-META-CLASS in tags.lisp) -- never a CLASS-KEY%,
-;;; because the six metaclass singletons it can name are never themselves
-;;; LISP_CLASS-tagged C++ types: they're pre-built core::Instance_O objects
-;;; constructed by hand in src/gctools/exposeClasses0.cc's
-;;; INITIALIZE_ALLOCATE_METACLASSES, not scraped.  So there is no EXPOSED-CLASS
-;;; entry for e.g. "BuiltInClass" to resolve META-CLASS% to, in principle --
-;;; a SYNTHETIC-METACLASS placeholder is the only way to give it structure.
+;;; expression string (MAYBE-META-CLASS in tags.lisp).
 ;;;
-;;; The set is small, fixed, and enumerated directly from that C++ file (the
-;;; _lisp->_Roots._The*Class fields and the cl::_sym_*/core::_sym_* symbols
-;;; each is built with); all six are listed below even though, as of this
-;;; writing, only _TheBuiltInClass (the default) and _TheDerivableCxxClass
-;;; (the one LISP_META_CLASS call, on DerivableCxxObject_O) are ever actually
+;;; The set of metaclasses is small, fixed, and enumerated directly.
+;;; All six are listed below even though, as of this writing, only
+;;; _TheBuiltInClass (the default) and _TheDerivableCxxClass
+;;; (the one LISP_META_CLASS, on DerivableCxxObject_O) are ever actually
 ;;; referenced by a real META-CLASS% value.
 
 (defclass synthetic-metaclass ()
@@ -396,10 +376,7 @@ it is NOT a reliable signal of anything else about the string."
 (defun lookup-synthetic-metaclass (meta-class-expr)
   "Look META-CLASS-EXPR (a META-CLASS% string, e.g. from MAYBE-META-CLASS) up
 in *SYNTHETIC-METACLASSES*, after STRIP-LEADING-SCOPE normalizes away a
-leading \"::\" if present.  Errors on anything not in the table -- the set of
-real metaclass singletons is small, fixed, and known, so a miss means either a
-typo or a new singleton that needs adding above, not something to paper over
-with a silent NIL."
+leading \"::\" if present.  Errors on unknown metaclasses."
   (let ((found (gethash (strip-leading-scope meta-class-expr) *synthetic-metaclasses*)))
     (unless found
       (error "Unknown metaclass expression ~s -- add it to *SYNTHETIC-METACLASSES* in interpret-tags.lisp if this is a real new metaclass singleton" meta-class-expr))
@@ -408,25 +385,17 @@ with a silent NIL."
 (define-constant +root-class-sentinel+ "RootClass"
   :test 'string=
   :documentation
-  "The one deliberate, documented case of a real, intentionally-untagged C++
-base: core::T_O's own base, written ::RootClass (absolute scope) in its
-LISP_ABSTRACT_CLASS call in object.h.  RootClass itself is a bare C++
-implementation class with no Lisp exposure at all -- T_O (CL's universal T)
-is the top of the Lisp class hierarchy, and this is how its LISP_CLASS_TAG
-says so explicitly, rather than by omission.  Stored here in its canonical,
+  "RootClass is special as the base of T_O. T is the top of the Lisp class
+hierarchy and so RootClass is not visible to Lisp. This marker is checked by
+the scraper for identifying this case. Stored here in its canonical,
 no-leading-\"::\" form (see STRIP-LEADING-SCOPE) -- compare against that, not
 against BASE% directly.")
 
 (defun resolve-base-and-meta-classes (classes)
   "For every EXPOSED-CLASS in CLASSES, resolve META-CLASS-OBJECT% to the
-SYNTHETIC-METACLASS META-CLASS% names (never NIL -- LOOKUP-SYNTHETIC-METACLASS
-errors instead), and BASE-CLASS% to the actual EXPOSED-CLASS object BASE%
-names -- NIL only when BASE% is NIL or is the explicit +ROOT-CLASS-SENTINEL+;
-any other unresolvable BASE% is an error, not a silent NIL.  (Unlike that,
-CALCULATE-CLASS-STAMPS-AND-FLAGS's own super-class-key lookup stays tolerant
-of a miss -- it only needs to know whether to treat the class as a traversal
-root, and an erroring BASE-CLASS% lookup already ran first, in MERGE-UNITS,
-to catch real problems before stamp assignment ever sees them.)
+SYNTHETIC-METACLASS that META-CLASS% names, and BASE-CLASS% to the actual
+EXPOSED-CLASS object BASE% names, or NIL only when BASE% is NIL or is the
+explicit +ROOT-CLASS-SENTINEL+; any other unresolvable BASE% is an error.
 
 An unresolvable, non-sentinel BASE% almost always means the base class *is*
 tagged, just not under the key this scraper's naive namespace-prefixing
@@ -532,9 +501,9 @@ the base name with its namespace in the C++ source (e.g. core::General_O instead
     (unless (gethash key table)
       (setf (gethash key table) kind))
     (setf (state-cur-kind state) kind)
-    ;; Inner records (fixed-field, variable-*) are now nested in the
+    ;; Inner records (fixed-field, variable-*) are nested in the
     ;; kind-tag's :contains slot rather than appearing as sibling
-    ;; top-level tags.  Dispatch them here so the existing per-class
+    ;; top-level tags. Dispatch them here so the existing per-class
     ;; interpret-tag methods (which read state-cur-kind) keep working.
     (dolist (child (tags:contains tag))
       (interpret-tag child state))
