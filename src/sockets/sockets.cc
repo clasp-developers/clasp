@@ -756,16 +756,19 @@ CL_DEFUN int sockets_internal__do_select(core::T_sp to_secs, unsigned int to_mus
 }
 
 void initialize_sockets_globals() {
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_af_inet_PLUS_);
-  _sym__PLUS_af_inet_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)AF_INET));
+#define DEFC(name)\
+  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_##name##_PLUS_);\
+  CL_DEFCONSTANT_INT(sockets, _PLUS_##name##_PLUS_, name)
+
+  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_af_inet_PLUS);
+  CL_DEFCONSTANT_INT(sockets, _PLUS_af_inet_PLUS_, AF_INET);
   SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_af_local_PLUS_);
-  _sym__PLUS_af_local_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)AF_UNIX));
+  CL_DEFCONSTANT_INT(sockets, _PLUS_af_local_PLUS_, AF_UNIX);
 
   SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_sock_dgram_PLUS_);
-  _sym__PLUS_sock_dgram_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)SOCK_DGRAM));
-
+  _sym__PLUS_sock_dgram_PLUS_->defconstant(core::Integer_O::create(SOCK_DGRAM));
   SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_sock_stream_PLUS_);
-  _sym__PLUS_sock_stream_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)SOCK_STREAM));
+  _sym__PLUS_sock_stream_PLUS_->defconstant(core::Integer_O::create(SOCK_STREAM));
 
   SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_clasp_stream_mode_input_PLUS_);
   _sym__PLUS_clasp_stream_mode_input_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)(core::StreamDirection::input)));
@@ -776,75 +779,43 @@ void initialize_sockets_globals() {
   SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_clasp_stream_mode_io_PLUS_);
   _sym__PLUS_clasp_stream_mode_io_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)core::StreamDirection::io));
 
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_EADDRINUSE_PLUS_);
-  _sym__PLUS_EADDRINUSE_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)EADDRINUSE));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_EAGAIN_PLUS_);
-  _sym__PLUS_EAGAIN_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)EAGAIN));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_EBADF_PLUS_);
-  _sym__PLUS_EBADF_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)EBADF));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_ECONNREFUSED_PLUS_);
-  _sym__PLUS_ECONNREFUSED_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)ECONNREFUSED));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_ETIMEDOUT_PLUS_);
-  _sym__PLUS_ETIMEDOUT_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)ETIMEDOUT));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_EINTR_PLUS_);
-  _sym__PLUS_EINTR_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)EINTR));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_EINVAL_PLUS_);
-  _sym__PLUS_EINVAL_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)EINVAL));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_ENOBUFS_PLUS_);
-  _sym__PLUS_ENOBUFS_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)ENOBUFS));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_ENOMEM_PLUS_);
-  _sym__PLUS_ENOMEM_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)ENOMEM));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_EOPNOTSUPP_PLUS_);
-  _sym__PLUS_EOPNOTSUPP_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)EOPNOTSUPP));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_EPERM_PLUS_);
-  _sym__PLUS_EPERM_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)EPERM));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_EPROTONOSUPPORT_PLUS_);
-  _sym__PLUS_EPROTONOSUPPORT_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)EPROTONOSUPPORT));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_ESOCKTNOSUPPORT_PLUS_);
-  _sym__PLUS_ESOCKTNOSUPPORT_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)ESOCKTNOSUPPORT));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_ENETUNREACH_PLUS_);
-  _sym__PLUS_ENETUNREACH_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)ENETUNREACH));
+  DEFC(EADDRINUSE);
+  DEFC(EAGAIN);
+  DEFC(EBADF);
+  DEFC(ECONNREFUSED);
+  DEFC(ETIMEDOUT);
+  DEFC(EINTR);
+  DEFC(EINVAL);
+  DEFC(ENOBUFS);
+  DEFC(ENOMEM);
+  DEFC(EOPNOTSUPP);
+  DEFC(EPERM);
+  DEFC(EPROTONOSUPPORT);
+  DEFC(ESOCKTNOSUPPORT);
+  DEFC(ENETUNREACH);
+  DEFC(NETDB_INTERNAL);
+  DEFC(NETDB_SUCCESS);
+  DEFC(HOST_NOT_FOUND);
+  DEFC(TRY_AGAIN);
+  DEFC(NO_RECOVERY);
+  DEFC(NO_ADDRESS);
+  DEFC(SOL_SOCKET);
 
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_NETDB_INTERNAL_PLUS_);
-  _sym__PLUS_NETDB_INTERNAL_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)NETDB_INTERNAL));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_NETDB_SUCCESS_PLUS_);
-  _sym__PLUS_NETDB_SUCCESS_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)NETDB_SUCCESS));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_HOST_NOT_FOUND_PLUS_);
-  _sym__PLUS_HOST_NOT_FOUND_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)HOST_NOT_FOUND));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_TRY_AGAIN_PLUS_);
-  _sym__PLUS_TRY_AGAIN_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)TRY_AGAIN));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_NO_RECOVERY_PLUS_);
-  _sym__PLUS_NO_RECOVERY_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)NO_RECOVERY));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_NO_ADDRESS_PLUS_);
-  _sym__PLUS_NO_ADDRESS_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)NO_ADDRESS));
-
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_SOL_SOCKET_PLUS_);
-  _sym__PLUS_SOL_SOCKET_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)SOL_SOCKET));
   SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_IPPROTO_TCP_PLUS_);
-  _sym__PLUS_IPPROTO_TCP_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)IPPROTO_TCP));
-
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_SO_TYPE_PLUS_);
-  _sym__PLUS_SO_TYPE_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)SO_TYPE));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_SO_RCVBUF_PLUS_);
-  _sym__PLUS_SO_RCVBUF_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)SO_RCVBUF));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_SO_RCVTIMEO_PLUS_);
-  _sym__PLUS_SO_RCVTIMEO_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)SO_RCVTIMEO));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_SO_SNDTIMEO_PLUS_);
-  _sym__PLUS_SO_SNDTIMEO_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)SO_SNDTIMEO));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_SO_REUSEADDR_PLUS_);
-  _sym__PLUS_SO_REUSEADDR_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)SO_REUSEADDR));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_SO_KEEPALIVE_PLUS_);
-  _sym__PLUS_SO_KEEPALIVE_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)SO_KEEPALIVE));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_SO_DONTROUTE_PLUS_);
-  _sym__PLUS_SO_DONTROUTE_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)SO_DONTROUTE));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_SO_LINGER_PLUS_);
-  _sym__PLUS_SO_LINGER_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)SO_LINGER));
+  _sym__PLUS_IPPROTO_TCP_PLUS_->defconstant(core::Integer_O::create(IPPROTO_TCP));
+  DEFC(SO_TYPE);
+  DEFC(SO_RCVBUF);
+  DEFC(SO_RCVTIMEO);
+  DEFC(SO_SNDTIMEO);
+  DEFC(SO_REUSEADDR);
+  DEFC(SO_KEEPALIVE);
+  DEFC(SO_DONTROUTE);
+  DEFC(SO_LINGER);
 #ifndef _TARGET_OS_LINUX
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_SO_REUSEPORT_PLUS_);
-  _sym__PLUS_SO_REUSEPORT_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)SO_REUSEPORT));
+  DEFC(SO_REUSEPORT);
 #endif
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_TCP_NODELAY_PLUS_);
-  _sym__PLUS_TCP_NODELAY_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)TCP_NODELAY));
+  DEFC(TCP_NODELAY);
+#undef DEFC
 };
 
 SYMBOL_EXPORT_SC_(SocketsPkg, ff_socket);

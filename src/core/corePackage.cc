@@ -513,11 +513,11 @@ void CoreExposer_O::define_essential_globals(LispPtr lisp) {
   _sym__PLUS_variant_name_PLUS_->defconstant(SimpleBaseString_O::make(VARIANT_NAME));
   _sym__PLUS_executable_name_PLUS_->defconstant(SimpleBaseString_O::make(EXECUTABLE_NAME));
   _sym__PLUS_application_name_PLUS_->defconstant(SimpleBaseString_O::make(APP_NAME));
-  _sym__PLUS_fe_divbyzero_PLUS_->defconstant(clasp_make_fixnum(FE_DIVBYZERO));
-  _sym__PLUS_fe_inexact_PLUS_->defconstant(clasp_make_fixnum(FE_INEXACT));
-  _sym__PLUS_fe_invalid_PLUS_->defconstant(clasp_make_fixnum(FE_INVALID));
-  _sym__PLUS_fe_underflow_PLUS_->defconstant(clasp_make_fixnum(FE_UNDERFLOW));
-  _sym__PLUS_fe_overflow_PLUS_->defconstant(clasp_make_fixnum(FE_OVERFLOW));
+  CL_DEFCONSTANT_INT(core, _PLUS_fe_divbyzero_PLUS_, FE_DIVBYZERO);
+  CL_DEFCONSTANT_INT(core, _PLUS_fe_inexact_PLUS_, FE_INEXACT);
+  CL_DEFCONSTANT_INT(core, _PLUS_fe_invalid_PLUS_, FE_INVALID);
+  CL_DEFCONSTANT_INT(core, _PLUS_fe_underflow_PLUS_, FE_UNDERFLOW);
+  CL_DEFCONSTANT_INT(core, _PLUS_fe_overflow_PLUS_, FE_OVERFLOW);
   _sym_STARbuild_libSTAR->defconstant(SimpleBaseString_O::make(BUILD_LIB));
   _sym_STARbuild_stlibSTAR->defconstant(SimpleBaseString_O::make(BUILD_STLIB));
   _sym_STARbuild_linkflagsSTAR->defconstant(SimpleBaseString_O::make(BUILD_LINKFLAGS));
@@ -548,8 +548,8 @@ void CoreExposer_O::define_essential_globals(LispPtr lisp) {
   CL_DEFCONSTANT_INT(cl, arrayTotalSizeLimit, MOST_POSITIVE_FIXNUM);
   comp::_sym_STARlowLevelTraceSTAR->defparameter(nil<T_O>());
   comp::_sym_STARlowLevelTracePrintSTAR->defparameter(nil<T_O>());
-  comp::_sym_STARsave_module_for_disassembleSTAR->defparameter(nil<core::T_O>());
-  comp::_sym_STARsaved_module_from_clasp_jitSTAR->defparameter(nil<core::T_O>());
+  CL_DEFPARAMETER(comp, STARsave_module_for_disassembleSTAR, nil<core::T_O>());
+  CL_DEFPARAMETER(comp, STARsaved_module_from_clasp_jitSTAR, nil<core::T_O>());
   _sym_STARallCxxClassesSTAR->defparameter(nil<T_O>());
   _sym_STARtopLevelCommandHookSTAR->defparameter(nil<T_O>());
   _sym_STARserializerArchiveSTAR->defparameter(nil<T_O>());
@@ -565,7 +565,7 @@ void CoreExposer_O::define_essential_globals(LispPtr lisp) {
   _sym__PLUS_WNOHANG_PLUS_->defconstant(make_fixnum(WNOHANG));
   cl::_sym_STARrandom_stateSTAR->defparameter(RandomState_O::create());
   //
-  comp::_sym_STARthread_safe_contextSTAR->defparameter(llvmo::ThreadSafeContext_O::create_thread_safe_context());
+  CL_DEFPARAMETER(comp, STARthread_safe_contextSTAR, llvmo::ThreadSafeContext_O::create_thread_safe_context());
   comp::_sym_STARload_time_value_holder_nameSTAR->defparameter(core::SimpleBaseString_O::make("[VALUES-TABLE]"));
   List_sp hooks = nil<T_O>();
   hooks = Cons_O::create(Cons_O::create(clasp_make_fixnum(FASL_MAGIC_NUMBER), _sym_load_bytecode), hooks);
@@ -580,14 +580,14 @@ void CoreExposer_O::define_essential_globals(LispPtr lisp) {
   _sym_STARloadHooksSTAR->defparameter(hooks);
   ext::_sym_STARdefault_external_formatSTAR->defparameter(_lisp->_true());
   ext::_sym_STARinspectorHookSTAR->defparameter(nil<T_O>());
-  core::_sym_STARsave_hookSTAR->defparameter(nil<T_O>());
-  ext::_sym_STARclasp_clang_pathSTAR->defparameter(SimpleBaseString_O::make(CLASP_CLANG_PATH));
+  CL_DEFPARAMETER(core, STARsave_hookSTAR, nil<T_O>());
+  CL_DEFPARAMETER(ext, STARclasp_clang_pathSTAR, SimpleBaseString_O::make(CLASP_CLANG_PATH));
   ext::_sym_STARtoplevel_hookSTAR->defparameter(nil<T_O>());
   _sym_STARloadSearchListSTAR->defparameter(nil<T_O>());
   _sym_STARbacktraceSTAR->defparameter(nil<T_O>());
   _sym_STARfunctions_to_inlineSTAR->defparameter(HashTable_O::createEqual());
   _sym_STARfunctions_to_notinlineSTAR->defparameter(HashTable_O::createEqual());
-  _sym_STARfunction_inline_dataSTAR->defparameter(HashTable_O::createEqual());
+  CL_DEFPARAMETER(core, STARfunction_inline_dataSTAR, HashTable_O::createEqual());
   _sym_STARextension_systemsSTAR->defparameter(EXTENSION_SYSTEMS);
   _sym_STARinitialize_hooksSTAR->defparameter(nil<T_O>());
   _sym_STARterminate_hooksSTAR->defparameter(nil<T_O>());
@@ -603,14 +603,14 @@ void CoreExposer_O::define_essential_globals(LispPtr lisp) {
   _sym_STARinterrupts_enabledSTAR->defparameter(_lisp->_true());
   _sym_STARallow_with_interruptsSTAR->defparameter(_lisp->_true());
   _sym_STARexit_backtraceSTAR->defparameter(nil<core::T_O>());
-  core::_sym__PLUS_literals_name_PLUS_->defparameter(SimpleBaseString_O::make(LITERALS_NAME));
+  CL_DEFPARAMETER(core, _PLUS_literals_name_PLUS_, SimpleBaseString_O::make(LITERALS_NAME));
   _sym_STARdebug_fastgfSTAR->defparameter(nil<core::T_O>());
 #ifdef DEBUG_DRAG_NATIVE_CALLS
-  _sym_STARdrag_native_callsSTAR->defparameter(_lisp->_true());
+  CL_DEFPARAMETER(core, STARdrag_native_callsSTAR, _lisp->_true());
 #else
-  _sym_STARdrag_native_callsSTAR->defparameter(nil<core::T_O>());
+  CL_DEFPARAMETER(core, STARdrag_native_callsSTAR, nil<core::T_O>());
 #endif
-  _sym_STARbuiltin_function_namesSTAR->defparameter(nil<core::T_O>());
+  CL_DEFPARAMETER(core, STARbuiltin_function_namesSTAR, nil<core::T_O>());
   _sym_STARbuiltin_single_dispatch_method_namesSTAR->defparameter(nil<core::T_O>());
   _sym_STARbuiltin_macro_function_namesSTAR->defparameter(nil<core::T_O>());
   _sym_STARbuiltin_setf_function_namesSTAR->defparameter(nil<core::T_O>());
@@ -633,7 +633,7 @@ void CoreExposer_O::define_essential_globals(LispPtr lisp) {
            optimization_level);
   }
   comp::_sym_STARoptimization_levelSTAR->defparameter(core::make_fixnum(optimization_level));
-  _sym_STARdebugSourcePosInfoSTAR->defparameter(nil<core::T_O>());
+  CL_DEFPARAMETER(core, STARdebugSourcePosInfoSTAR, nil<core::T_O>());
   _sym_STARdebug_dtree_interpreterSTAR->defparameter(nil<core::T_O>());
 
   cl::_sym_STARfeaturesSTAR->defparameter(compute_features());
