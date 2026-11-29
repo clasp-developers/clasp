@@ -53,9 +53,10 @@ them, merge them (MERGE-UNITS, phase2.lisp), and generate the same headers
     (format t "Merging units and generating code~%")
     (multiple-value-bind (packages-to-create functions setf-functions symbols classes
                            gc-managed-types enums pregcstartups initializers exposes
-                           terminators forwards)
+                           terminators forwards defconstant-ints)
         (merge-units (nreverse units) analyzer-tags)
       (generate-code packages-to-create functions setf-functions symbols classes gc-managed-types
                      enums pregcstartups initializers exposes terminators config forwards
+                     defconstant-ints
                      :use-precise use-precise)))
   (format t "Done scraping code~%"))

@@ -87,12 +87,12 @@ static const int tag_shift = TAG_BITS;
 static const int fixnum_bits = 64 - FIXNUM_SHIFT;
 static const int fixnum_shift = FIXNUM_SHIFT;
 
-static const long int most_positive_fixnum = 2305843009213693951;
-static const long int most_negative_fixnum = -2305843009213693952;
+#define MOST_POSITIVE_FIXNUM 2305843009213693951
+#define MOST_NEGATIVE_FIXNUM -2305843009213693952
+static const long int most_positive_fixnum = MOST_POSITIVE_FIXNUM;
+static const long int most_negative_fixnum = MOST_NEGATIVE_FIXNUM;
 static const size_t thread_local_cl_stack_min_size = THREAD_LOCAL_CL_STACK_MIN_SIZE;
 
-#define MOST_POSITIVE_FIXNUM gctools::most_positive_fixnum
-#define MOST_NEGATIVE_FIXNUM gctools::most_negative_fixnum
 #define FIXNUM_BITS gctools::fixnum_bits
 
 #endif // _ADDRESS_MODEL_64

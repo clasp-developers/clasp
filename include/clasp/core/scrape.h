@@ -14,6 +14,12 @@
 
 #define DOCGROUP(...)
 
+// Two-level indirection so a macro-valued argument (e.g. FIXNUM_SHIFT) is
+// fully expanded to its literal text before being stringified -- a bare
+// #x would stringify the macro's NAME, not its value.
+#define CLASP_STR(x) #x
+#define CLASP_XSTR(x) CLASP_STR(x)
+
 #ifdef SCRAPING
 #define BEGIN_TAG BEGIN_TAG_bfc54f90bafadf5
 #define END_TAG END_TAG_bfc54f90bafadf5
@@ -56,6 +62,9 @@ DOCGROUP(clasp)
 #define DETAILED_SYMBOL_EXPORT_SC_(pkg, cxxname, name)                                                                             \
   BEGIN_TAG DETAILED_SYMBOL_EXTERNAL ( :FILE __FILE__ :LINE __LINE__  :PACKAGE #pkg :CXX-NAME #cxxname :NAME name )
 #define INTERN_(ns, name) BEGIN_TAG SYMBOL_INTERN ( :FILE __FILE__ :LINE __LINE__ :NAMESPACE #ns :NAME #name )
+#define CL_DEFCONSTANT_INT(ns, symbol, val)                                                                                         \
+  INTERN_(ns, symbol)                                                                                                              \
+  BEGIN_TAG CL_DEFCONSTANT_INT_TAG ( :FILE __FILE__ :LINE __LINE__ :NAMESPACE #ns :SYMBOL #symbol :VALUE CLASP_XSTR(val) )
 #define PACKAGE_USE(name_str) BEGIN_TAG PACKAGE_USE_TAG ( :FILE __FILE__ :LINE __LINE__ :NAME name_str)
 #define PACKAGE_NICKNAME(name_str) BEGIN_TAG PACKAGE_NICKNAME_TAG ( :FILE __FILE__ :LINE __LINE__ :NAME name_str)
 #define PACKAGE_SHADOW(name_str) BEGIN_TAG PACKAGE_SHADOW_TAG ( :FILE __FILE__ :LINE __LINE__ :NAME name_str)
@@ -105,6 +114,7 @@ DOCGROUP(clasp)
 #define SYMBOL_EXPORT(pkg, name)
 #define SYMBOL_SHADOW_EXPORT_SC_(pkg, name)
 #define INTERN_(ns, name) (ns::_sym_##name)
+#define CL_DEFCONSTANT_INT(ns, symbol, val) (INTERN_(ns, symbol)->defconstant(core::clasp_make_fixnum(val)))
 #define PACKAGE_USE(name_str)
 #define PACKAGE_NICKNAME(name_str)
 #define PACKAGE_SHADOW(name_str)

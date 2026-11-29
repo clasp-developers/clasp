@@ -73,6 +73,34 @@
 (defclass expose-pregcstartup (expose-code function-mixin)
   ((signature% :initform nil :initarg :signature% :accessor signature%)))
 
+(defclass expose-defconstant-int ()
+  ((file% :initarg :file% :accessor file%)
+   (line% :initarg :line% :accessor line%)
+   (character-offset% :initarg :character-offset% :accessor character-offset%)
+   (namespace% :initarg :namespace% :accessor namespace%)
+   (package-str% :initarg :package-str% :accessor package-str%)
+   (lisp-name% :initarg :lisp-name% :accessor lisp-name%)
+   (value% :initarg :value% :accessor value%)))
+
+(defun parse-cxx-decimal-integer (str)
+  "Parse STR (CL_DEFCONSTANT_INT's :VALUE text, already macro-expanded and
+stringified by CLASP_XSTR) as a C++ decimal integer literal: an optional
+leading -, one or more digits, then an optional run of integer-literal
+suffix letters (u/U/l/L, any order/repetition -- e.g. 86400L, 42UL).  No
+hex/octal/expressions -- errors loudly on anything else, rather than
+guessing."
+  (let* ((end (length str))
+         (suffix-start end))
+    (loop while (and (> suffix-start 0)
+                     (find (char str (1- suffix-start)) "uUlL"))
+          do (decf suffix-start))
+    (let ((digits (subseq str 0 suffix-start)))
+      (unless (and (plusp (length digits))
+                   (every #'digit-char-p (if (char= (char digits 0) #\-) (subseq digits 1) digits))
+                   (or (char/= (char digits 0) #\-) (> (length digits) 1)))
+        (error "CL_DEFCONSTANT_INT value ~s is not a bare base-10 integer literal (with optional - and u/U/l/L suffix) -- hex/octal/expressions aren't supported" str))
+      (parse-integer digits))))
+
 (defclass expose-defun (expose-code function-mixin)
   ((signature% :initform nil :initarg :signature% :accessor signature%)
    (provide-declaration% :initform t :initarg :provide-declaration% :accessor provide-declaration%)))

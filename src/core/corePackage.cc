@@ -445,17 +445,17 @@ void CoreExposer_O::define_essential_globals(LispPtr lisp) {
   cl::_sym_STARmodulesSTAR->defparameter(nil<T_O>());
   cl::_sym_STARread_evalSTAR->defparameter(_lisp->_true());
   SYMBOL_EXPORT_SC_(ClPkg, most_negative_fixnum);
-  cl::_sym_most_negative_fixnum->defconstant(make_fixnum(MOST_NEGATIVE_FIXNUM));
+  CL_DEFCONSTANT_INT(cl, most_negative_fixnum, MOST_NEGATIVE_FIXNUM);
   SYMBOL_EXPORT_SC_(ClPkg, most_positive_fixnum);
-  cl::_sym_most_positive_fixnum->defconstant(make_fixnum(MOST_POSITIVE_FIXNUM));
+  CL_DEFCONSTANT_INT(cl, most_positive_fixnum, MOST_POSITIVE_FIXNUM);
 
   cl::_sym_STARread_baseSTAR->defparameter(make_fixnum(10));
   SYMBOL_EXPORT_SC_(CorePkg, cl_fixnum_bits);
   _sym_cl_fixnum_bits->defconstant(make_fixnum(gc::fixnum_bits));
   SYMBOL_EXPORT_SC_(ClPkg, array_rank_limit);
-  cl::_sym_array_rank_limit->defconstant(make_fixnum(CLASP_ARRAY_RANK_LIMIT));
+  CL_DEFCONSTANT_INT(cl, array_rank_limit, CLASP_ARRAY_RANK_LIMIT);
   SYMBOL_EXPORT_SC_(ClPkg, char_code_limit);
-  cl::_sym_char_code_limit->defconstant(make_fixnum(CHAR_CODE_LIMIT));
+  CL_DEFCONSTANT_INT(cl, char_code_limit, CHAR_CODE_LIMIT);
   cl::_sym_STARgensym_counterSTAR->defparameter(make_fixnum(0));
   cl::_sym_STARdefaultPathnameDefaultsSTAR->defparameter(Pathname_O::create());
   cl::_sym_STARprint_arraySTAR->defparameter(_lisp->_true());
@@ -531,7 +531,7 @@ void CoreExposer_O::define_essential_globals(LispPtr lisp) {
   _sym_STARnestedErrorDepthSTAR->defparameter(make_fixnum(0));
   cl::_sym_STARbreakOnSignalsSTAR->defparameter(nil<T_O>());
   cl::_sym_STARdebuggerHookSTAR->defparameter(nil<T_O>());
-  cl::_sym_internalTimeUnitsPerSecond->defconstant(make_fixnum(CLASP_INTERNAL_TIME_UNITS_PER_SECOND));
+  CL_DEFCONSTANT_INT(cl, internalTimeUnitsPerSecond, CLASP_INTERNAL_TIME_UNITS_PER_SECOND);
   cl::_sym_MultipleValuesLimit->defconstant(make_fixnum(MultipleValues::MultipleValuesLimit));
   _sym_STARprintPackageSTAR->defparameter(nil<T_O>());
   _sym_STARcircle_counterSTAR->defparameter(nil<T_O>());
@@ -544,8 +544,8 @@ void CoreExposer_O::define_essential_globals(LispPtr lisp) {
   cl::_sym_STARloadTruenameSTAR->defparameter(nil<T_O>());
   cl::_sym_callArgumentsLimit->defconstant(make_fixnum(CALL_ARGUMENTS_LIMIT));
   cl::_sym_lambdaParametersLimit->defconstant(make_fixnum(CALL_ARGUMENTS_LIMIT));
-  cl::_sym_arrayDimensionLimit->defconstant(make_fixnum(MOST_POSITIVE_FIXNUM));
-  cl::_sym_arrayTotalSizeLimit->defconstant(make_fixnum(MOST_POSITIVE_FIXNUM));
+  CL_DEFCONSTANT_INT(cl, arrayDimensionLimit, MOST_POSITIVE_FIXNUM);
+  CL_DEFCONSTANT_INT(cl, arrayTotalSizeLimit, MOST_POSITIVE_FIXNUM);
   comp::_sym_STARlowLevelTraceSTAR->defparameter(nil<T_O>());
   comp::_sym_STARlowLevelTracePrintSTAR->defparameter(nil<T_O>());
   comp::_sym_STARsave_module_for_disassembleSTAR->defparameter(nil<core::T_O>());

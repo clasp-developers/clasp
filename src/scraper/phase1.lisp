@@ -35,7 +35,8 @@
   (packages (make-hash-table :test #'equal))
   (functions nil) (methods nil) (class-methods nil) (classes nil) (symbols nil) (enums nil)
   (pregcstartups nil) (initializers nil) (exposes nil) (terminators nil)
-  (forwards nil) (package-to-creates nil) (package-associations nil))
+  (forwards nil) (package-to-creates nil) (package-associations nil)
+  (defconstant-ints nil))
 
 (defgeneric interpret-tag1 (tag state))
 
@@ -101,6 +102,25 @@
   (setf (p1-cur-package-use-tags state) nil
         (p1-cur-package-shadow-tags state) nil
         (p1-cur-package-nickname-tags state) nil))
+
+;;; CL_DEFCONSTANT_INT -- fully local, same namespace->package lookup as
+;;; NAMESPACE_PACKAGE_ASSOCIATION's own per-file table (the composed INTERN_
+;;; call emits its own separate SYMBOL_INTERN tag, handled entirely by the
+;;; existing symbol machinery; this tag only needs to say "this namespace+
+;;; name has this integer value", so the symbol's own package resolution
+;;; doesn't need redoing here).
+
+(defmethod interpret-tag1 ((tag tags:cl-defconstant-int-tag) state)
+  (let* ((namespace (tags:namespace% tag))
+         (package-str (or (gethash namespace (p1-packages state))
+                           (error "CL_DEFCONSTANT_INT ~s: no NAMESPACE_PACKAGE_ASSOCIATION for namespace ~s in this file"
+                                  tag namespace))))
+    (push (make-instance 'expose-defconstant-int
+           :file% (tags:file% tag) :line% (tags:line% tag) :character-offset% (tags:character-offset% tag)
+           :namespace% namespace :package-str% package-str
+           :lisp-name% (tags:symbol% tag)
+           :value% (parse-cxx-decimal-integer (tags:value% tag)))
+          (p1-defconstant-ints state))))
 
 ;;; functions / extern functions
 
@@ -439,4 +459,5 @@ source file) into a FILE-UNIT."
      :terminators (nreverse (p1-terminators state))
      :forwards (nreverse (p1-forwards state))
      :package-to-creates (nreverse (p1-package-to-creates state))
-     :package-associations (nreverse (p1-package-associations state)))))
+     :package-associations (nreverse (p1-package-associations state))
+     :defconstant-ints (nreverse (p1-defconstant-ints state)))))

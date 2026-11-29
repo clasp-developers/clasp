@@ -87,11 +87,7 @@
 (deftype boole-spec ()
   ;; on clasp, boole specs are contiguous from 0. and right now the member type
   ;; previously used does not work very efficiently.
-  `(integer 0
-            ,(max boole-1 boole-2 boole-and boole-andc1 boole-andc2
-                  boole-c1 boole-c2 boole-clr boole-eqv boole-ior
-                  boole-nand boole-nor boole-orc1 boole-orc2
-                  boole-set boole-xor)))
+  `(integer 0 15))
 
 (deftype byte-specifier () 't) ; implementation defined
 

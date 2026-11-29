@@ -1412,6 +1412,28 @@ type-map-code)."
             (generate-code-for-runtime-functions all-functions classes)
             (generate-code-for-type-map sorted-classes))))
 
+(defun generate-code-for-runtime-variables (defconstant-ints)
+  "Mirrors (the integer-constant slice of) :generate-lisp-info's
+runtime-variables.lisp -- one DEFCONSTANT per CL_DEFCONSTANT_INT tag.
+DEFCONSTANT-INTS is MERGE-UNITS' 13th value: EXPOSE-DEFCONSTANT-INT objects
+already deduped and already holding a real parsed integer in VALUE%
+(PARSE-CXX-DECIMAL-INTEGER ran back in phase 1).  The symbol itself is
+declared/exported by CL_DEFCONSTANT_INT's composed INTERN_ call (an
+ordinary SYMBOL_INTERN tag, already flowing through the usual SYMBOLS
+pipeline into runtime_packages_scraped.lisp's :export) -- this file only
+needs to give it a value."
+  (with-output-to-string (sout)
+    (format sout "(eval-when (:compile-toplevel)~%")
+    (dolist (d defconstant-ints)
+      (let ((pkg (package-str% d))
+            (name (lispify-symbol-name (lisp-name% d))))
+        (flet ((sym () (format-symbol-token sout pkg name)))
+          (format sout "  (defconstant ") (sym)
+          (format sout " (if (boundp '") (sym)
+          (format sout ") (symbol-value '") (sym)
+          (format sout ") ~d))~%" (value% d)))))
+    (format sout ")~%")))
+
 (defun generate-code-for-enums (enums)
   (declare (optimize (speed 3)))
   ;; Uniqify the symbols
@@ -1802,7 +1824,7 @@ static void* OBJ_DEALLOCATOR_table[] = {~%")
 
 (defun generate-code
     (packages-to-create normal-functions setf-functions symbols classes gc-managed-types enums
-     startups initializers exposes terminators app-config forwards
+     startups initializers exposes terminators app-config forwards defconstant-ints
      &key use-precise
      &aux (all-functions (append normal-functions setf-functions)))
   (write-if-changed (generate-class-header-includes classes)
@@ -1837,6 +1859,9 @@ static void* OBJ_DEALLOCATOR_table[] = {~%")
       (write-if-changed runtime-functions-code (getf app-config :runtime_functions_scraped_lisp)))
     (when (getf app-config :type_map_scraped_lisp)
       (write-if-changed type-map-code (getf app-config :type_map_scraped_lisp))))
+  (when (getf app-config :runtime_variables_scraped_lisp)
+    (write-if-changed (generate-code-for-runtime-variables defconstant-ints)
+                      (getf app-config :runtime_variables_scraped_lisp)))
   (when use-precise
     (write-if-changed (generate-gc-code classes gc-managed-types forwards)
                       (getf app-config :clasp_gc_cc)))
