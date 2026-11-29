@@ -114,3 +114,45 @@
 (test cfile-close-cleanup-preserves-original-error
       (check-close-cleanup-error)
       ((t t t t)))
+
+(defun check-exclusive-file-creation (if-exists)
+  "Race eight creators of one missing pathname; exactly one must own the file.
+Keep the winner's file until every thread has finished, and check that losing
+OPEN calls neither truncate its contents nor claim success. Repeat 20 times."
+  (let ((path (core:mkstemp "/tmp/clasp-exclusive-create-")))
+    (unwind-protect
+         (loop repeat 20 always
+           (progn
+             (delete-file path)
+             (let ((lock (mp:make-lock)) (ready 0) (start nil) (threads nil))
+               (dotimes (id 8)
+                 (let ((worker-id id))
+                   (push
+                    (mp:process-run-function
+                     "exclusive-file-creator"
+                     (lambda ()
+                       (mp:with-lock (lock) (incf ready))
+                       (loop until (mp:with-lock (lock) start) do (sleep 0.001))
+                       (handler-case
+                           (with-open-file (out path :direction :output
+                                                     :if-exists if-exists
+                                                     :if-does-not-exist :create)
+                             (when out
+                               (prin1 worker-id out)
+                               worker-id))
+                         (file-error (condition)
+                           (if (eq if-exists :error) nil (error condition))))))
+                    threads)))
+               (loop until (mp:with-lock (lock) (= ready 8)) do (sleep 0.001))
+               (mp:with-lock (lock) (setf start t))
+               (let ((winners (remove nil (mapcar #'mp:process-join threads))))
+                 (and (= (length winners) 1)
+                      (with-open-file (in path)
+                        (and (eql (read in nil :eof) (first winners))
+                             (eq (read in nil :eof) :eof))))))))
+      (when (probe-file path) (delete-file path)))))
+
+(test-true exclusive-create-if-exists-nil
+  (check-exclusive-file-creation nil))
+(test-true exclusive-create-if-exists-error
+  (check-exclusive-file-creation :error))

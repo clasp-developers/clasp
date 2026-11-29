@@ -202,7 +202,20 @@ T_sp stream_open(T_sp fn, StreamDirection direction, StreamIfExists if_exists, S
         FEdoes_not_exist(fn);
         break;
       case StreamIfDoesNotExist::create:
-        f = safe_open(fname.c_str(), base | O_CREAT | O_TRUNC, mode);
+        // The earlier existence probe does not reserve the pathname. UIOP
+        // relies on :IF-EXISTS NIL to claim temporary files exclusively;
+        // otherwise concurrent creators can both own and later delete one
+        // another's staging file. Enforce NIL/ERROR atomically in open(2).
+        if (if_exists == StreamIfExists::nil || if_exists == StreamIfExists::error) {
+          f = safe_open(fname.c_str(), base | O_CREAT | O_EXCL, mode);
+          if (f < 0 && errno == EEXIST) {
+            if (if_exists == StreamIfExists::nil)
+              return nil<T_O>();
+            FEexists(fn);
+          }
+        } else {
+          f = safe_open(fname.c_str(), base | O_CREAT | O_TRUNC, mode);
+        }
         created = true;
         unlikely_if(f < 0) FEcannot_open(fn);
         break;
