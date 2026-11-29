@@ -955,10 +955,10 @@ bool debugging_configuration(bool setFeatures, bool buildReport, stringstream& s
 
   bool use_compile_file_parallel = false;  
 #ifdef USE_COMPILE_FILE_PARALLEL
-  INTERN_(comp, STARuse_compile_file_parallelSTAR)->defparameter(_lisp->_true());
+  CL_DEFPARAMETER(comp, STARuse_compile_file_parallelSTAR, _lisp->_true());
   use_compile_file_parallel = true;
 #else
-  INTERN_(comp, STARuse_compile_file_parallelSTAR)->defparameter(nil<core::T_O>());
+  CL_DEFPARAMETER(comp, STARuse_compile_file_parallelSTAR, nil<core::T_O>());
 #endif
   if (buildReport)
     ss << (fmt::format("USE_COMPILE_FILE_PARALLEL = {}\n", use_compile_file_parallel ? "**DEFINED**" : "undefined"));

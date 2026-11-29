@@ -1417,9 +1417,9 @@ type-map-code)."
 respectively.
 DEFCONSTANT-INTS/DEFPARAMETERS are MERGE-UNITS' 13th/14th values:
 EXPOSE-DEFCONSTANT-INT/EXPOSE-DEFPARAMETER objects, already deduped.
-DEFCONSTANT-INTS' VALUE% is a real parsed integer (PARSE-CXX-DECIMAL-INTEGER
-ran back in phase 1). CL_DEFPARAMETER ignores its value here for scraping,
-thus just a CL:DEFVAR is emitted."
+DEFCONSTANT-INTS' VALUE% is an integer.
+CL_DEFPARAMETER ignores its value here for scraping, thus just a
+CL:DEFVAR is emitted."
   (with-output-to-string (sout)
     (format sout "(eval-when (:compile-toplevel)~%")
     (dolist (d defconstant-ints)

@@ -109,18 +109,35 @@
 ;;; existing symbol machinery; this tag only needs to say "this namespace+
 ;;; name has this integer value", so the symbol's own package resolution
 ;;; doesn't need redoing here).
+;;;
+;;; If the value isn't a parseable integer literal, e.g. because the
+;;; C++ argument is an enum constant rather than a true preprocessor macro,
+;;; fall back to treating this as a CL_DEFPARAMETER
+;;; instead of erroring: the real value still gets set correctly at C++
+;;; runtime (via ->defconstant(expression)), it just can't be a
+;;; compile-time Lisp DEFCONSTANT.
+;;; Possible TODO - in that case we should maybe somehow let Lisp know that
+;;; the variable is a constant in the sense of not being rebindable, even
+;;; if we can't tell it its value.
 
 (defmethod interpret-tag1 ((tag tags:cl-defconstant-int-tag) state)
   (let* ((namespace (tags:namespace% tag))
          (package-str (or (gethash namespace (p1-packages state))
                            (error "CL_DEFCONSTANT_INT ~s: no NAMESPACE_PACKAGE_ASSOCIATION for namespace ~s in this file"
-                                  tag namespace))))
-    (push (make-instance 'expose-defconstant-int
-           :file% (tags:file% tag) :line% (tags:line% tag) :character-offset% (tags:character-offset% tag)
-           :namespace% namespace :package-str% package-str
-           :lisp-name% (tags:symbol% tag)
-           :value% (parse-cxx-integer (tags:value% tag)))
-          (p1-defconstant-ints state))))
+                                  tag namespace)))
+         (value (parse-cxx-integer (tags:value% tag))))
+    (if value
+        (push (make-instance 'expose-defconstant-int
+               :file% (tags:file% tag) :line% (tags:line% tag) :character-offset% (tags:character-offset% tag)
+               :namespace% namespace :package-str% package-str
+               :lisp-name% (tags:symbol% tag)
+               :value% value)
+              (p1-defconstant-ints state))
+        (push (make-instance 'expose-defparameter
+               :file% (tags:file% tag) :line% (tags:line% tag) :character-offset% (tags:character-offset% tag)
+               :namespace% namespace :package-str% package-str
+               :lisp-name% (tags:symbol% tag))
+              (p1-defparameters state)))))
 
 ;;; CL_DEFPARAMETER -- same shape as CL_DEFCONSTANT_INT, minus the value:
 ;;; the scraper never sees (or needs) the C++ expression at all, since the

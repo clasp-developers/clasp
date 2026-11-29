@@ -96,7 +96,9 @@
 followed by more digits (octal) -- or no prefix at all (decimal), then an
 optional run of integer-literal suffix letters (u/U/l/L, any
 order/repetition -- e.g. 86400L, 0x2AU, 0755).  No digit separators ('),
-no expressions."
+no expressions.
+Returns NIL if STR isn't a supported integer literal, which happens for
+e.g. enum constants."
   (let* ((body (string-right-trim "uUlL" str))
          (sign (if (and (plusp (length body)) (char= (char body 0) #\-)) -1 1))
          (unsigned (if (and (plusp (length body)) (find (char body 0) "+-"))
@@ -112,10 +114,9 @@ no expressions."
               ((and (>= (length unsigned) 2) (char= (char unsigned 0) #\0))
                (values 8 (subseq unsigned 1)))
               (t (values 10 unsigned)))
-      (unless (and (plusp (length digits))
-                (every (lambda (c) (digit-char-p c radix)) digits))
-        (error "CL_DEFCONSTANT_INT value ~s is not a supported C++ integer literal (decimal, 0x hex, 0b binary, or leading-zero octal, with optional sign and u/U/l/L suffix) -- digit separators and expressions aren't supported" str))
-      (* sign (parse-integer digits :radix radix)))))
+      (when (and (plusp (length digits))
+                 (every (lambda (c) (digit-char-p c radix)) digits))
+        (* sign (parse-integer digits :radix radix))))))
 
 (defclass expose-defun (expose-code function-mixin)
   ((signature% :initform nil :initarg :signature% :accessor signature%)

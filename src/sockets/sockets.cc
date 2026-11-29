@@ -765,10 +765,8 @@ void initialize_sockets_globals() {
   SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_af_local_PLUS_);
   CL_DEFCONSTANT_INT(sockets, _PLUS_af_local_PLUS_, AF_UNIX);
 
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_sock_dgram_PLUS_);
-  _sym__PLUS_sock_dgram_PLUS_->defconstant(core::Integer_O::create(SOCK_DGRAM));
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_sock_stream_PLUS_);
-  _sym__PLUS_sock_stream_PLUS_->defconstant(core::Integer_O::create(SOCK_STREAM));
+  DEFC(SOCK_DGRAM);
+  DEFC(SOCK_STREAM);
 
   SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_clasp_stream_mode_input_PLUS_);
   _sym__PLUS_clasp_stream_mode_input_PLUS_->defconstant(core::Integer_O::create((gc::Fixnum)(core::StreamDirection::input)));
@@ -800,9 +798,7 @@ void initialize_sockets_globals() {
   DEFC(NO_RECOVERY);
   DEFC(NO_ADDRESS);
   DEFC(SOL_SOCKET);
-
-  SYMBOL_EXPORT_SC_(SocketsPkg, _PLUS_IPPROTO_TCP_PLUS_);
-  _sym__PLUS_IPPROTO_TCP_PLUS_->defconstant(core::Integer_O::create(IPPROTO_TCP));
+  DEFC(IPPROTO_TCP)
   DEFC(SO_TYPE);
   DEFC(SO_RCVBUF);
   DEFC(SO_RCVTIMEO);

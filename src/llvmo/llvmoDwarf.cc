@@ -71,7 +71,7 @@ void initialize_dwarf_constants() {
   // _sym_LLVMDebugVersion6->defconstant(core::make_fixnum(llvm::LLVMDebugVersion6));
   // _sym_LLVMDebugVersion5->defconstant(core::make_fixnum(llvm::LLVMDebugVersion5));
   // _sym_LLVMDebugVersion4->defconstant(core::make_fixnum(llvm::LLVMDebugVersion4));
-  _sym__PLUS_DebugMetadataVersion_PLUS_->defconstant(core::make_fixnum(llvm::DEBUG_METADATA_VERSION));
+  CL_DEFCONSTANT_INT(llvmo, _PLUS_DebugMetadataVersion_PLUS_, llvm::DEBUG_METADATA_VERSION) ;
 
   //===----------------------------------------------------------------------===//
   // Dwarf constants as gleaned from the DWARF Debugging Information Format V.3
@@ -227,18 +227,18 @@ void initialize_dwarf_constants() {
   CL_END_ENUM(_sym_STARdwarfConstantsSTAR);
 
   SYMBOL_EXPORT_SC_(LlvmoPkg, DW_LANG_COMMON_LISP);
-  _sym_DW_LANG_COMMON_LISP->defconstant(core::make_fixnum(llvm::dwarf::DW_LANG_lo_user));
+  CL_DEFCONSTANT_INT(llvmo, DW_LANG_COMMON_LISP, llvm::dwarf::DW_LANG_lo_user);
 
   SYMBOL_EXPORT_SC_(LlvmoPkg, DW_LANG_C);
-  _sym_DW_LANG_C->defconstant(core::make_fixnum(llvm::dwarf::DW_LANG_C));
+  CL_DEFCONSTANT_INT(llvmo, DW_LANG_C, llvm::dwarf::DW_LANG_C);
 
   SYMBOL_EXPORT_SC_(LlvmoPkg, DW_LANG_C_plus_plus);
-  _sym_DW_LANG_C_plus_plus->defconstant(core::make_fixnum(llvm::dwarf::DW_LANG_C_plus_plus));
+  CL_DEFCONSTANT_INT(llvmo, DW_LANG_C_plus_plus, llvm::dwarf::DW_LANG_C_plus_plus);
 
   SYMBOL_EXPORT_SC_(LlvmoPkg, _PLUS_DW_ATE_SIGNED_FIXED_PLUS_);
-  _sym__PLUS_DW_ATE_SIGNED_FIXED_PLUS_->defconstant(core::make_fixnum(llvm::dwarf::DW_ATE_signed_fixed));
+  CL_DEFCONSTANT_INT(llvmo, _PLUS_DW_ATE_SIGNED_FIXED_PLUS_, llvm::dwarf::DW_ATE_signed_fixed);
   SYMBOL_EXPORT_SC_(LlvmoPkg, _PLUS_DW_ATE_ADDRESS_PLUS_);
-  _sym__PLUS_DW_ATE_ADDRESS_PLUS_->defconstant(core::make_fixnum(llvm::dwarf::DW_ATE_address));
+  CL_DEFCONSTANT_INT(llvmo, _PLUS_DW_ATE_ADDRESS_PLUS_, llvm::dwarf::DW_ATE_address);
   SYMBOL_EXPORT_SC_(LlvmoPkg, _PLUS_DW_ATE_boolean_PLUS_);
   _sym__PLUS_DW_ATE_boolean_PLUS_->defconstant(core::make_fixnum(llvm::dwarf::DW_ATE_boolean));
   SYMBOL_EXPORT_SC_(LlvmoPkg, _PLUS_DW_ATE_complex_float_PLUS_);

@@ -256,9 +256,13 @@ All of these precede (and apply to) the very next `CL_DEFUN`/
   binary, and leading-zero octal literals are all supported, with an
   optional leading `+`/`-` and an optional `u`/`U`/`l`/`L` suffix (any
   order/repetition) — no digit separators (`'`) or expressions;
-  `PARSE-CXX-INTEGER` (`interpret-tags.lisp`) parses it in phase 1 and
-  errors loudly on anything else. Feeds a `(defconstant ...)` into
-  `runtime_variables_scraped.lisp`.
+  `PARSE-CXX-INTEGER` (`interpret-tags.lisp`) parses it in phase 1. This
+  covers every `value` that's a literal integer or preprocessor-visible macro,
+  but not anything else, e.g. enum constants. When `PARSE-CXX-INTEGER` can't
+  parse `value`, phase 1 silently reclassifies the tag as a `CL_DEFPARAMETER`
+  instead of erroring. (The actual C++ still defines a constant.)
+  Feeds a `(defconstant ...)` into `runtime_variables_scraped.lisp` when
+  parseable.
 - **`CL_DEFPARAMETER(namespace, symbol, expression)`** — same shape as
   `CL_DEFCONSTANT_INT`, but the scraper never looks at `expression` at
   all: in a normal compile it's `symbol->defparameter(expression)`

@@ -451,7 +451,7 @@ void CoreExposer_O::define_essential_globals(LispPtr lisp) {
 
   cl::_sym_STARread_baseSTAR->defparameter(make_fixnum(10));
   SYMBOL_EXPORT_SC_(CorePkg, cl_fixnum_bits);
-  _sym_cl_fixnum_bits->defconstant(make_fixnum(gc::fixnum_bits));
+  CL_DEFCONSTANT_INT(core, cl_fixnum_bits, gc::fixnum_bits);
   SYMBOL_EXPORT_SC_(ClPkg, array_rank_limit);
   CL_DEFCONSTANT_INT(cl, array_rank_limit, CLASP_ARRAY_RANK_LIMIT);
   SYMBOL_EXPORT_SC_(ClPkg, char_code_limit);

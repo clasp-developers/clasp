@@ -1144,8 +1144,7 @@ void Lisp::parseCommandLineArguments(const CommandLineOptions& options) {
   }
   SimpleVector_sp args = SimpleVector_O::make(vargs);
   LOG(" Command line arguments are being set in Lisp to: {}", _rep_(args));
-  SYMBOL_EXPORT_SC_(CorePkg, STARcommandLineArgumentsSTAR);
-  _sym_STARcommandLineArgumentsSTAR->defparameter(args);
+  CL_DEFPARAMETER(core, STARcommandLineArgumentsSTAR, args);
 
   if (options._PauseForDebugger) {
     printf("The PID is  %d  - press enter to continue\n", getpid());
