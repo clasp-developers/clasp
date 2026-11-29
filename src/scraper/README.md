@@ -246,6 +246,24 @@ All of these precede (and apply to) the very next `CL_DEFUN`/
   (`namespace::_sym_name`) — so it doubles as a value you can call
   `->defparameter(...)`/etc. on immediately, e.g. `INTERN_(comp,
   STARuse_compile_file_parallelSTAR)->defparameter(_lisp->_true())`.
+- **`CL_DEFCONSTANT_INT(namespace, symbol, value)`** — declares `symbol` (via
+  a composed `INTERN_(namespace, symbol)`) and gives it an integer value:
+  in a normal compile, `symbol->defconstant(core::clasp_make_fixnum(value))`;
+  for the scraper, an additional `CL_DEFCONSTANT_INT_TAG` carrying that same
+  `value`, already macro-expanded before stringification (so a
+  macro-valued `value`, e.g. `FIXNUM_SHIFT`, captures its numeric expansion,
+  not its name — see `CLASP_XSTR`). Only bare base-10 integer literals are
+  supported (optional leading `-`, optional `u`/`U`/`l`/`L` suffix — no
+  hex/octal/expressions); `PARSE-CXX-DECIMAL-INTEGER`
+  (`interpret-tags.lisp`) parses it in phase 1 and errors loudly on
+  anything else. Feeds a `(defconstant ...)` into
+  `runtime_variables_scraped.lisp`.
+- **`CL_DEFPARAMETER(namespace, symbol, expression)`** — same shape as
+  `CL_DEFCONSTANT_INT`, but the scraper never looks at `expression` at
+  all: in a normal compile it's `symbol->defparameter(expression)`
+  (value set unconditionally, entirely on the C++ side); the scraper side
+  only needs to mark `symbol` special for the compiler, so it feeds a
+  bare `(defvar symbol)` into `runtime_variables_scraped.lisp` instead.
 - **`NAMESPACE_PACKAGE_ASSOCIATION(namespace, package-token, package-name)`**
   — the dual-purpose tag covered in "Two phases" above: associates a C++
   namespace with a Lisp package name (used by every other tag's
@@ -347,9 +365,12 @@ Declarative Lisp:
 `runtime_functions_scraped.lisp`, `type_map_scraped.lisp`
 (`generate-code-for-runtime-info` and its four
 `generate-code-for-{runtime-packages,cxx-classes,runtime-functions,
-type-map}` helpers, `code-generator.lisp`). These provide a Lisp-comprehensible
-definition of Clasp as it exists before loading any Lisp code, which is
-used by cross-clasp to build the target environment for build.
+type-map}` helpers, `code-generator.lisp`), plus
+`runtime_variables_scraped.lisp` (`generate-code-for-runtime-variables`,
+one `defconstant`/bare `defvar` per `CL_DEFCONSTANT_INT`/`CL_DEFPARAMETER`
+tag). These provide a Lisp-comprehensible definition of Clasp as it exists
+before loading any Lisp code, which is used by cross-clasp to build the
+target environment for build.
 
 ## Limitations
 
