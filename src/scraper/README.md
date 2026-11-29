@@ -290,7 +290,12 @@ All of these precede (and apply to) the very next `CL_DEFUN`/
 - **`CL_BEGIN_ENUM(type, symbol, description)`** / **`CL_VALUE_ENUM(symbol,
   value)`** / **`CL_END_ENUM(symbol)`** — declare a
   `SymbolToEnumConverter`-style Lisp-visible enum: one `CL_BEGIN_ENUM`,
-  then one `CL_VALUE_ENUM` per value, then `CL_END_ENUM`.
+  then one `CL_VALUE_ENUM` per value, then `CL_END_ENUM`. `symbol` is, by
+  convention, an already-interned symbol's backing C++ variable
+  (`_sym_<name>`, optionally `namespace::`-qualified), and the scraper
+  also feeds a bare `(defvar ...)` for it into
+  `runtime_variables_scraped.lisp`, resolving its package from the
+  surrounding C++ `namespace` block's `NAMESPACE_PACKAGE_ASSOCIATION`.
 - **`GC_MANAGED_TYPE(...)`** — declares a GC-managed C++ type that needs a
   stamp but has no Lisp-visible class of its own (no `LISP_CLASS`) —
   rare; see `src/gctools/memoryManagement.cc` for an in-tree example.

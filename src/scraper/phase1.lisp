@@ -36,7 +36,7 @@
   (functions nil) (methods nil) (class-methods nil) (classes nil) (symbols nil) (enums nil)
   (pregcstartups nil) (initializers nil) (exposes nil) (terminators nil)
   (forwards nil) (package-to-creates nil) (package-associations nil)
-  (defconstant-ints nil) (defparameters nil))
+  (defconstant-ints nil) (defparameters nil) (enum-vars nil))
 
 (defgeneric interpret-tag1 (tag state))
 
@@ -402,7 +402,13 @@
             (make-instance 'gc-managed-type
              :file% (tags:file% tag) :line% (tags:line% tag) :c++type% type-key)))))
 
-;;; enums -- fully local; no packaged-name resolution is ever done for enums
+;;; enums -- fully local; no packaged-name resolution is ever done for the
+;;; enum TYPE itself. CL_BEGIN_ENUM's SYMBOL is always an already-interned
+;;; symbol's backing C++ variable, by the usual _sym_<name> convention, so it
+;;; implies a Lisp special variable the same way CL_DEFPARAMETER's symbol
+;;; does -- see BEGIN-ENUM-VAR-NAMESPACE-AND-NAME (format.lisp). Resolving
+;;; the namespace to a package needs the global table, so this is deferred
+;;; to phase 2 (PENDING-ENUM-VAR), just like PENDING-SYMBOL.
 
 (defmethod interpret-tag1 ((tag tags:cl-begin-enum-tag) state)
   (when (p1-cur-begin-enum state)
@@ -418,7 +424,13 @@
          :type% (maybe-namespace-type (p1-cur-namespace-tag state) (tags:type% tag))
          :symbol% (maybe-namespace-symbol (p1-cur-namespace-tag state) (tags:symbol% tag))
          :description% (tags:description% tag))
-        (p1-cur-values state) nil))
+        (p1-cur-values state) nil)
+  (multiple-value-bind (namespace name)
+      (begin-enum-var-namespace-and-name (p1-cur-namespace-tag state) (tags:symbol% tag))
+    (push (make-instance 'pending-enum-var
+           :file% (tags:file% tag) :line% (tags:line% tag) :character-offset% (tags:character-offset% tag)
+           :namespace% namespace :lisp-name% name)
+          (p1-enum-vars state))))
 
 (defmethod interpret-tag1 ((tag tags:cl-value-enum-tag) state)
   (push (make-instance 'value-enum
@@ -493,4 +505,5 @@ source file) into a FILE-UNIT."
      :package-to-creates (nreverse (p1-package-to-creates state))
      :package-associations (nreverse (p1-package-associations state))
      :defconstant-ints (nreverse (p1-defconstant-ints state))
-     :defparameters (nreverse (p1-defparameters state)))))
+     :defparameters (nreverse (p1-defparameters state))
+     :enum-vars (nreverse (p1-enum-vars state)))))

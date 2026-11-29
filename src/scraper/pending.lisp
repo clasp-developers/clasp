@@ -14,6 +14,12 @@
 ;;;     co-location, so cross-file dedup (CHECK-SYMBOL-AGAINST-PREVIOUS) is
 ;;;     unavoidable.
 ;;;
+;;; A third exception: a CL_BEGIN_ENUM's implied variable (PENDING-ENUM-VAR)
+;;; needs the same global namespace<->package table pending-symbol does, for
+;;; the same reason -- CL_BEGIN_ENUM carries no explicit package argument,
+;;; only a C++ namespace that might be associated with a package in some
+;;; other file entirely.
+;;;
 ;;; Everything else (enums, gc-managed-types, pregcstartup/initializer/
 ;;; expose/terminator functions, forwards, package registration) needs no
 ;;; cross-file data at all and is built into its real, final CSCRAPE object
@@ -34,6 +40,17 @@
 context at all -- resolving its namespace/package requires the global
 namespace<->package tables, so it just passes through to phase 2 unchanged."))
 
+(defclass pending-enum-var ()
+  ((file% :initarg :file% :accessor file%)
+   (line% :initarg :line% :accessor line%)
+   (character-offset% :initarg :character-offset% :accessor character-offset%)
+   (namespace% :initarg :namespace% :accessor namespace%)
+   (lisp-name% :initarg :lisp-name% :accessor lisp-name%))
+  (:documentation "CL_BEGIN_ENUM's implied variable, raw namespace and raw (unlispified)
+name only -- like PENDING-SYMBOL, resolving the namespace to a package
+requires the global namespace<->package table, so phase 2 turns this into a
+real EXPOSE-DEFPARAMETER once that's available."))
+
 (defclass file-unit ()
   ((source-pathname :initform nil :initarg :source-pathname :accessor unit-source-pathname)
    (functions :initform nil :initarg :functions :accessor unit-functions)
@@ -51,7 +68,8 @@ namespace<->package tables, so it just passes through to phase 2 unchanged."))
    (package-to-creates :initform nil :initarg :package-to-creates :accessor unit-package-to-creates)
    (package-associations :initform nil :initarg :package-associations :accessor unit-package-associations)
    (defconstant-ints :initform nil :initarg :defconstant-ints :accessor unit-defconstant-ints)
-   (defparameters :initform nil :initarg :defparameters :accessor unit-defparameters))
+   (defparameters :initform nil :initarg :defparameters :accessor unit-defparameters)
+   (enum-vars :initform nil :initarg :enum-vars :accessor unit-enum-vars))
   (:documentation "The complete interpreted contents of one source file -- fully resolved
 except for the two genuinely cross-file categories (PENDING-CLASS, PENDING-SYMBOL)
 and a method's :CLASS% slot (see the discussion above).  FUNCTIONS holds real

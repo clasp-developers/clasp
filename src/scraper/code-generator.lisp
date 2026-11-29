@@ -1413,13 +1413,14 @@ type-map-code)."
             (generate-code-for-type-map sorted-classes))))
 
 (defun generate-code-for-runtime-variables (defconstant-ints defparameters)
-  "Output DEFCONSTANTs and DEFVARs for CL_DEFCONSTANT_INT and CL_DEFPARAMETER
-respectively.
+  "Output DEFCONSTANTs and DEFVARs for CL_DEFCONSTANT_INT and
+CL_DEFPARAMETER/CL_BEGIN_ENUM respectively.
 DEFCONSTANT-INTS/DEFPARAMETERS are MERGE-UNITS' 13th/14th values:
 EXPOSE-DEFCONSTANT-INT/EXPOSE-DEFPARAMETER objects, already deduped.
 DEFCONSTANT-INTS' VALUE% is an integer.
 CL_DEFPARAMETER ignores its value here for scraping, thus just a
-CL:DEFVAR is emitted."
+CL:DEFVAR is emitted -- same for CL_BEGIN_ENUM's implied variable, folded
+into DEFPARAMETERS back in phase 2 (see MERGE-UNITS)."
   (with-output-to-string (sout)
     (format sout "(eval-when (:compile-toplevel)~%")
     (dolist (d defconstant-ints)

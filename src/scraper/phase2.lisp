@@ -193,17 +193,26 @@ values describing the primitive Clasp:
     passed through unmerged -- ANALYZER-TAGS is the only source for this
     one; UNITS never contributes to it.
 13. DEFCONSTANT-INTS -- list of EXPOSE-DEFCONSTANT-INT objects, one per
-    CL_DEFCONSTANT_INT tag (NAMESPACE%/PACKAGE-STR%/LISP-NAME%/VALUE%, the
-    last already parsed to a real integer by PARSE-CXX-DECIMAL-INTEGER) --
-    deduped by package+lisp-name the same way SYMBOLS is.  The symbol
-    itself is declared/exported by the SYMBOL_INTERN tag CL_DEFCONSTANT_INT
-    composes in alongside this one (hence already present in SYMBOLS,
-    above); this entry only carries the integer value that symbol is a
-    DEFCONSTANT of.
-14. DEFPARAMETERS -- list of EXPOSE-DEFPARAMETER objects, one per
-    CL_DEFPARAMETER tag (NAMESPACE%/PACKAGE-STR%/LISP-NAME%. Same
-    symbol-declared-via-composed-INTERN_ relationship to SYMBOLS as
-    DEFCONSTANT-INTS above.  Generates a bare DEFVAR.
+    CL_DEFCONSTANT_INT tag whose value parsed (NAMESPACE%/PACKAGE-STR%/
+    LISP-NAME%/VALUE%, the last already parsed to a real integer by
+    PARSE-CXX-INTEGER) -- deduped by package+lisp-name the same way SYMBOLS
+    is.  The symbol itself is declared/exported by the SYMBOL_INTERN tag
+    CL_DEFCONSTANT_INT composes in alongside this one (hence already
+    present in SYMBOLS, above); this entry only carries the integer value
+    that symbol is a DEFCONSTANT of.  A CL_DEFCONSTANT_INT whose value
+    DIDN'T parse (e.g. an enum constant rather than a true macro) is
+    reclassified as a DEFPARAMETER back in phase 1 instead -- see
+    PARSE-CXX-INTEGER's docstring.
+14. DEFPARAMETERS -- list of EXPOSE-DEFPARAMETER objects, from three
+    sources, all producing the same shape (NAMESPACE%/PACKAGE-STR%/
+    LISP-NAME%, deduped by package+lisp-name the same way SYMBOLS is):
+    CL_DEFPARAMETER tags and unparseable-value CL_DEFCONSTANT_INT tags
+    (both share SYMBOLS' composed-INTERN_ relationship, like
+    DEFCONSTANT-INTS above), plus CL_BEGIN_ENUM's implied variable (its
+    SYMBOL argument, an _sym_<name>-convention reference to an
+    already-declared/exported symbol -- resolved from a PENDING-ENUM-VAR via
+    the namespace<->package tables from step 1, since CL_BEGIN_ENUM carries
+    no explicit package argument of its own).  Generates a bare DEFVAR.
 
 8 through 11 are each collected into one of the four generated
 pre_gc_startup_inc.h/initializers_inc.h/expose_inc.h/terminators_inc.h
@@ -252,7 +261,17 @@ files; see \"What it generates\" in README.md."
                  :key (lambda (o) (format nil "~a/~a" (package-str% o) (lisp-name% o)))))
       (dolist (x (unit-defparameters unit))
         (pushnew x (p2-defparameters state) :test #'string=
-                 :key (lambda (o) (format nil "~a/~a" (package-str% o) (lisp-name% o))))))
+                 :key (lambda (o) (format nil "~a/~a" (package-str% o) (lisp-name% o)))))
+      (dolist (x (unit-enum-vars unit))
+        (let ((package-str (or (gethash (namespace% x) (p2-packages state))
+                                (error "CL_BEGIN_ENUM ~a: no NAMESPACE_PACKAGE_ASSOCIATION for namespace ~s anywhere in the build"
+                                       (lisp-name% x) (namespace% x)))))
+          (pushnew (make-instance 'expose-defparameter
+                    :file% (file% x) :line% (line% x) :character-offset% (character-offset% x)
+                    :namespace% (namespace% x) :package-str% package-str
+                    :lisp-name% (lisp-name% x))
+                   (p2-defparameters state) :test #'string=
+                   :key (lambda (o) (format nil "~a/~a" (package-str% o) (lisp-name% o)))))))
     ;; 7. final global passes, reused unchanged from interpret-tags.lisp
     (calculate-class-stamps-and-flags (p2-classes state) (p2-gc-managed-types state))
     (resolve-base-and-meta-classes (p2-classes state))

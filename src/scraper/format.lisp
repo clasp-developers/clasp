@@ -195,3 +195,23 @@ Return a string in the form <package>:<name>. Figure out the package name from t
   (if (search "::" type-name)
       type-name
       (format nil "~a::~a" (tags:namespace% namespace-tag) type-name)))
+
+(defun begin-enum-var-namespace-and-name (namespace-tag raw-symbol-text)
+  "CL_BEGIN_ENUM's SYMBOL argument is always an already-interned symbol's
+backing C++ variable, by convention always _sym_<raw-name> -- optionally
+\"::\"-qualified with an explicit C++ namespace (e.g.
+\"chem::_sym_STARoctree_typeSTAR\"), exactly like the C++ expressions
+MAYBE-NAMESPACE-SYMBOL builds. Returns two values: the C++ namespace to look
+up in the namespace<->package tables (the explicit \"::\" prefix if given,
+else NAMESPACE-TAG's ambient namespace) and RAW-SYMBOL-TEXT with its
+\"_sym_\" prefix stripped -- still raw, unlispified text, exactly like every
+other EXPOSE-DEFPARAMETER/EXPOSE-DEFCONSTANT-INT LISP-NAME%."
+  (let* ((cc-pos (search "::" raw-symbol-text))
+         (namespace (if cc-pos (subseq raw-symbol-text 0 cc-pos) (tags:namespace% namespace-tag)))
+         (ident (if cc-pos (subseq raw-symbol-text (+ 2 cc-pos)) raw-symbol-text))
+         (sym-prefix "_sym_"))
+    (values namespace
+            (if (and (>= (length ident) (length sym-prefix))
+                     (string= ident sym-prefix :end1 (length sym-prefix)))
+                (subseq ident (length sym-prefix))
+                ident))))
