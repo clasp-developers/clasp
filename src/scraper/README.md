@@ -252,11 +252,12 @@ All of these precede (and apply to) the very next `CL_DEFUN`/
   for the scraper, an additional `CL_DEFCONSTANT_INT_TAG` carrying that same
   `value`, already macro-expanded before stringification (so a
   macro-valued `value`, e.g. `FIXNUM_SHIFT`, captures its numeric expansion,
-  not its name — see `CLASP_XSTR`). Only bare base-10 integer literals are
-  supported (optional leading `-`, optional `u`/`U`/`l`/`L` suffix — no
-  hex/octal/expressions); `PARSE-CXX-DECIMAL-INTEGER`
-  (`interpret-tags.lisp`) parses it in phase 1 and errors loudly on
-  anything else. Feeds a `(defconstant ...)` into
+  not its name — see `CLASP_XSTR`). Decimal, `0x`/`0X` hex, `0b`/`0B`
+  binary, and leading-zero octal literals are all supported, with an
+  optional leading `+`/`-` and an optional `u`/`U`/`l`/`L` suffix (any
+  order/repetition) — no digit separators (`'`) or expressions;
+  `PARSE-CXX-INTEGER` (`interpret-tags.lisp`) parses it in phase 1 and
+  errors loudly on anything else. Feeds a `(defconstant ...)` into
   `runtime_variables_scraped.lisp`.
 - **`CL_DEFPARAMETER(namespace, symbol, expression)`** — same shape as
   `CL_DEFCONSTANT_INT`, but the scraper never looks at `expression` at

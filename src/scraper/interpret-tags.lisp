@@ -90,24 +90,32 @@
    (package-str% :initarg :package-str% :accessor package-str%)
    (lisp-name% :initarg :lisp-name% :accessor lisp-name%)))
 
-(defun parse-cxx-decimal-integer (str)
-  "Parse STR (CL_DEFCONSTANT_INT's :VALUE text, already macro-expanded and
-stringified by CLASP_XSTR) as a C++ decimal integer literal: an optional
-leading -, one or more digits, then an optional run of integer-literal
-suffix letters (u/U/l/L, any order/repetition -- e.g. 86400L, 42UL).  No
-hex/octal/expressions -- errors loudly on anything else, rather than
-guessing."
-  (let* ((end (length str))
-         (suffix-start end))
-    (loop while (and (> suffix-start 0)
-                     (find (char str (1- suffix-start)) "uUlL"))
-          do (decf suffix-start))
-    (let ((digits (subseq str 0 suffix-start)))
+(defun parse-cxx-integer (str)
+  "Parse STR as a C++ integer literal: an optional leading
++/-, then a radix prefix -- 0x/0X (hex), 0b/0B (binary), or a leading 0
+followed by more digits (octal) -- or no prefix at all (decimal), then an
+optional run of integer-literal suffix letters (u/U/l/L, any
+order/repetition -- e.g. 86400L, 0x2AU, 0755).  No digit separators ('),
+no expressions."
+  (let* ((body (string-right-trim "uUlL" str))
+         (sign (if (and (plusp (length body)) (char= (char body 0) #\-)) -1 1))
+         (unsigned (if (and (plusp (length body)) (find (char body 0) "+-"))
+                       (subseq body 1)
+                       body)))
+    (multiple-value-bind (radix digits)
+        (cond ((and (>= (length unsigned) 2) (char= (char unsigned 0) #\0)
+                 (member (char unsigned 1) '(#\x #\X)))
+               (values 16 (subseq unsigned 2)))
+              ((and (>= (length unsigned) 2) (char= (char unsigned 0) #\0)
+                 (member (char unsigned 1) '(#\b #\B)))
+               (values 2 (subseq unsigned 2)))
+              ((and (>= (length unsigned) 2) (char= (char unsigned 0) #\0))
+               (values 8 (subseq unsigned 1)))
+              (t (values 10 unsigned)))
       (unless (and (plusp (length digits))
-                   (every #'digit-char-p (if (char= (char digits 0) #\-) (subseq digits 1) digits))
-                   (or (char/= (char digits 0) #\-) (> (length digits) 1)))
-        (error "CL_DEFCONSTANT_INT value ~s is not a bare base-10 integer literal (with optional - and u/U/l/L suffix) -- hex/octal/expressions aren't supported" str))
-      (parse-integer digits))))
+                (every (lambda (c) (digit-char-p c radix)) digits))
+        (error "CL_DEFCONSTANT_INT value ~s is not a supported C++ integer literal (decimal, 0x hex, 0b binary, or leading-zero octal, with optional sign and u/U/l/L suffix) -- digit separators and expressions aren't supported" str))
+      (* sign (parse-integer digits :radix radix)))))
 
 (defclass expose-defun (expose-code function-mixin)
   ((signature% :initform nil :initarg :signature% :accessor signature%)

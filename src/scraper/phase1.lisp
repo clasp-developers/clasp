@@ -119,7 +119,7 @@
            :file% (tags:file% tag) :line% (tags:line% tag) :character-offset% (tags:character-offset% tag)
            :namespace% namespace :package-str% package-str
            :lisp-name% (tags:symbol% tag)
-           :value% (parse-cxx-decimal-integer (tags:value% tag)))
+           :value% (parse-cxx-integer (tags:value% tag)))
           (p1-defconstant-ints state))))
 
 ;;; CL_DEFPARAMETER -- same shape as CL_DEFCONSTANT_INT, minus the value:
