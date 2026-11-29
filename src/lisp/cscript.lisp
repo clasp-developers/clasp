@@ -2,7 +2,7 @@
   (k:sources target
              #@"runtime_packages_scraped.lisp"
              #@"runtime_functions_scraped.lisp"
-             #@"runtime-variables.lisp"
+             #@"runtime_variables_scraped.lisp"
              #@"type_map_scraped.lisp"
              #~"kernel/contrib-packages.lisp"
              #~"kernel/cmp/cmpref-package.lisp"
