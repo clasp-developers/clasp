@@ -4816,8 +4816,10 @@ T_sp PosixFileStream_O::close(T_sp abort) {
     failed = safe_close(_file_descriptor);
     unlikely_if(failed < 0) cannot_close(asSmartPtr());
     _file_descriptor = -1;
-    close_cleanup(abort);
+    // The handle is closed even if rename/delete cleanup signals an error.
+    // A subsequent unwind-protect CLOSE must preserve that original error.
     _open = false;
+    close_cleanup(abort);
   }
   return _lisp->_true();
 }
@@ -5245,8 +5247,11 @@ T_sp CFileStream_O::close(T_sp abort) {
     gctools::clasp_dealloc(_buffer);
     _buffer = NULL;
     _file = NULL;
-    close_cleanup(abort);
+    // The handle is closed even if rename/delete cleanup signals an error.
+    // Mark it closed first so WITH-OPEN-FILE's abort-close does not mask the
+    // original error with "no valid C file handler" during unwinding.
     _open = false;
+    close_cleanup(abort);
   }
   return _lisp->_true();
 }

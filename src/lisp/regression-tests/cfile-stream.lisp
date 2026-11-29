@@ -81,3 +81,36 @@
 (test cfile-normal-close-flushes-buffer (check-cfile-buffered-close nil) (42))
 (test cfile-abort-close-discards-buffer (check-cfile-buffered-close t) (-1))
 (test cfile-abort-close-broken-peer (check-cfile-buffered-close t t) (:closed))
+
+(defun check-close-cleanup-error ()
+  "Force rename-on-close to fail and check that abort-close preserves the error."
+  (let ((path (core:mkstemp "/tmp/clasp-close-cleanup-"))
+        (saved-stream nil)
+        (first-error nil)
+        (caught-error nil))
+    (unwind-protect
+         (progn
+           (handler-case
+               (handler-bind ((error (lambda (condition)
+                                       (unless first-error
+                                         (setf first-error condition)))))
+                 (with-open-file (stream path :direction :output :if-exists :supersede)
+                   (setf saved-stream stream)
+                   ;; Remove the supersede staging file while its handle is
+                   ;; open. Closing succeeds, but the subsequent rename fails.
+                   (let ((temporary (truename stream)))
+                     (when (equal temporary (truename path))
+                       (error "Expected separate supersede staging file"))
+                     (delete-file temporary))))
+             (error (condition) (setf caught-error condition)))
+           (list (not (null caught-error))
+                 (eq first-error caught-error)
+                 (not (open-stream-p saved-stream))
+                 (not (null (ignore-errors (close saved-stream :abort t))))))
+      (when (and saved-stream (open-stream-p saved-stream))
+        (ignore-errors (close saved-stream :abort t)))
+      (when (probe-file path) (delete-file path)))))
+
+(test cfile-close-cleanup-preserves-original-error
+      (check-close-cleanup-error)
+      ((t t t t)))
