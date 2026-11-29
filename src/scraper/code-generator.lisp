@@ -1412,16 +1412,14 @@ type-map-code)."
             (generate-code-for-runtime-functions all-functions classes)
             (generate-code-for-type-map sorted-classes))))
 
-(defun generate-code-for-runtime-variables (defconstant-ints)
-  "Mirrors (the integer-constant slice of) :generate-lisp-info's
-runtime-variables.lisp -- one DEFCONSTANT per CL_DEFCONSTANT_INT tag.
-DEFCONSTANT-INTS is MERGE-UNITS' 13th value: EXPOSE-DEFCONSTANT-INT objects
-already deduped and already holding a real parsed integer in VALUE%
-(PARSE-CXX-DECIMAL-INTEGER ran back in phase 1).  The symbol itself is
-declared/exported by CL_DEFCONSTANT_INT's composed INTERN_ call (an
-ordinary SYMBOL_INTERN tag, already flowing through the usual SYMBOLS
-pipeline into runtime_packages_scraped.lisp's :export) -- this file only
-needs to give it a value."
+(defun generate-code-for-runtime-variables (defconstant-ints defparameters)
+  "Output DEFCONSTANTs and DEFVARs for CL_DEFCONSTANT_INT and CL_DEFPARAMETER
+respectively.
+DEFCONSTANT-INTS/DEFPARAMETERS are MERGE-UNITS' 13th/14th values:
+EXPOSE-DEFCONSTANT-INT/EXPOSE-DEFPARAMETER objects, already deduped.
+DEFCONSTANT-INTS' VALUE% is a real parsed integer (PARSE-CXX-DECIMAL-INTEGER
+ran back in phase 1). CL_DEFPARAMETER ignores its value here for scraping,
+thus just a CL:DEFVAR is emitted."
   (with-output-to-string (sout)
     (format sout "(eval-when (:compile-toplevel)~%")
     (dolist (d defconstant-ints)
@@ -1432,6 +1430,10 @@ needs to give it a value."
           (format sout " (if (boundp '") (sym)
           (format sout ") (symbol-value '") (sym)
           (format sout ") ~d))~%" (value% d)))))
+    (dolist (d defparameters)
+      (format sout "  (defvar ")
+      (format-symbol-token sout (package-str% d) (lispify-symbol-name (lisp-name% d)))
+      (format sout ")~%"))
     (format sout ")~%")))
 
 (defun generate-code-for-enums (enums)
@@ -1824,7 +1826,7 @@ static void* OBJ_DEALLOCATOR_table[] = {~%")
 
 (defun generate-code
     (packages-to-create normal-functions setf-functions symbols classes gc-managed-types enums
-     startups initializers exposes terminators app-config forwards defconstant-ints
+     startups initializers exposes terminators app-config forwards defconstant-ints defparameters
      &key use-precise
      &aux (all-functions (append normal-functions setf-functions)))
   (write-if-changed (generate-class-header-includes classes)
@@ -1860,7 +1862,7 @@ static void* OBJ_DEALLOCATOR_table[] = {~%")
     (when (getf app-config :type_map_scraped_lisp)
       (write-if-changed type-map-code (getf app-config :type_map_scraped_lisp))))
   (when (getf app-config :runtime_variables_scraped_lisp)
-    (write-if-changed (generate-code-for-runtime-variables defconstant-ints)
+    (write-if-changed (generate-code-for-runtime-variables defconstant-ints defparameters)
                       (getf app-config :runtime_variables_scraped_lisp)))
   (when use-precise
     (write-if-changed (generate-gc-code classes gc-managed-types forwards)

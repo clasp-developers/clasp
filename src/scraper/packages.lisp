@@ -55,6 +55,7 @@
           cl-value-enum-tag
           cl-end-enum-tag
           cl-defconstant-int-tag
+          cl-defparameter-tag
           symbol%
           description%
           value%

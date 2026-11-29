@@ -2,9 +2,9 @@
 
 ;;; ---------------------------------------------------------------------------
 ;;; Phase 2: merge every file's FILE-UNIT (plus, optionally, the separate
-;;; static analyzer's raw GC-layout tag stream) into the 13-value
+;;; static analyzer's raw GC-layout tag stream) into the 14-value
 ;;; declarative shape consumed by code-generator.lisp. See MERGE-UNITS'
-;;; own docstring below for what each of the 13 is.
+;;; own docstring below for what each of the 14 is.
 ;;;
 ;;; Functions and methods arrive from phase 1 already fully resolved (real
 ;;; CSCRAPE objects, names and lambda-lists and all -- see pending.lisp); the
@@ -42,7 +42,7 @@
   (gc-managed-types (make-hash-table :test #'equal))
   (functions nil) (setf-functions nil) (symbols nil)
   (enums nil) (pregcstartups nil) (initializers nil) (exposes nil) (terminators nil)
-  (forwards nil) (defconstant-ints nil)
+  (forwards nil) (defconstant-ints nil) (defparameters nil)
   (previous-symbols (make-hash-table :test #'equal)))
 
 (defun merge-package-association (tag state)
@@ -140,7 +140,7 @@ the right global list, the same pushnew-by-lisp-name way as methods."
   "UNITS is a list of FILE-UNIT objects (one per scraped source file).
 ANALYZER-TAGS, if given, is the flat raw tag list read from the separate
 static analyzer's combined .sif (TAGS:FORWARDS-TAG / TAGS:CLASS-KIND / ... --
-unchanged legacy format, read with CSCRAPE:READ-SIF-FILE).  Returns 13
+unchanged legacy format, read with CSCRAPE:READ-SIF-FILE).  Returns 14
 values describing the primitive Clasp:
 
 1. PACKAGES-TO-CREATE -- list of PACKAGE-TO-CREATE objects, one per
@@ -200,6 +200,10 @@ values describing the primitive Clasp:
     composes in alongside this one (hence already present in SYMBOLS,
     above); this entry only carries the integer value that symbol is a
     DEFCONSTANT of.
+14. DEFPARAMETERS -- list of EXPOSE-DEFPARAMETER objects, one per
+    CL_DEFPARAMETER tag (NAMESPACE%/PACKAGE-STR%/LISP-NAME%. Same
+    symbol-declared-via-composed-INTERN_ relationship to SYMBOLS as
+    DEFCONSTANT-INTS above.  Generates a bare DEFVAR.
 
 8 through 11 are each collected into one of the four generated
 pre_gc_startup_inc.h/initializers_inc.h/expose_inc.h/terminators_inc.h
@@ -245,6 +249,9 @@ files; see \"What it generates\" in README.md."
       (dolist (x (unit-forwards unit)) (push x (p2-forwards state)))
       (dolist (x (unit-defconstant-ints unit))
         (pushnew x (p2-defconstant-ints state) :test #'string=
+                 :key (lambda (o) (format nil "~a/~a" (package-str% o) (lisp-name% o)))))
+      (dolist (x (unit-defparameters unit))
+        (pushnew x (p2-defparameters state) :test #'string=
                  :key (lambda (o) (format nil "~a/~a" (package-str% o) (lisp-name% o))))))
     ;; 7. final global passes, reused unchanged from interpret-tags.lisp
     (calculate-class-stamps-and-flags (p2-classes state) (p2-gc-managed-types state))
@@ -261,4 +268,5 @@ files; see \"What it generates\" in README.md."
             (p2-exposes state)
             (p2-terminators state)
             (p2-forwards state)
-            (p2-defconstant-ints state))))
+            (p2-defconstant-ints state)
+            (p2-defparameters state))))

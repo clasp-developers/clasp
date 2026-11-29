@@ -301,7 +301,7 @@ inline void register_foreign_types(void) {
 
   //  - 1.2 : ASSIGN FOREGN TYPE SPEC TABLE TO GLOBAL SYMBOL
 
-  _sym_STARforeign_type_spec_tableSTAR->defparameter(sp_tst);
+  CL_DEFPARAMETER(clasp_ffi, STARforeign_type_spec_tableSTAR, sp_tst);
 }
 
 // ---------------------------------------------------------------------------

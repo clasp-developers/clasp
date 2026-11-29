@@ -82,6 +82,14 @@
    (lisp-name% :initarg :lisp-name% :accessor lisp-name%)
    (value% :initarg :value% :accessor value%)))
 
+(defclass expose-defparameter ()
+  ((file% :initarg :file% :accessor file%)
+   (line% :initarg :line% :accessor line%)
+   (character-offset% :initarg :character-offset% :accessor character-offset%)
+   (namespace% :initarg :namespace% :accessor namespace%)
+   (package-str% :initarg :package-str% :accessor package-str%)
+   (lisp-name% :initarg :lisp-name% :accessor lisp-name%)))
+
 (defun parse-cxx-decimal-integer (str)
   "Parse STR (CL_DEFCONSTANT_INT's :VALUE text, already macro-expanded and
 stringified by CLASP_XSTR) as a C++ decimal integer literal: an optional

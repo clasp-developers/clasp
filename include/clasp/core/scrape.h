@@ -65,6 +65,9 @@ DOCGROUP(clasp)
 #define CL_DEFCONSTANT_INT(ns, symbol, val)                                                                                         \
   INTERN_(ns, symbol)                                                                                                              \
   BEGIN_TAG CL_DEFCONSTANT_INT_TAG ( :FILE __FILE__ :LINE __LINE__ :NAMESPACE #ns :SYMBOL #symbol :VALUE CLASP_XSTR(val) )
+#define CL_DEFPARAMETER(ns, symbol, expression)                                                                                    \
+  INTERN_(ns, symbol)                                                                                                              \
+  BEGIN_TAG CL_DEFPARAMETER_TAG ( :FILE __FILE__ :LINE __LINE__ :NAMESPACE #ns :SYMBOL #symbol )
 #define PACKAGE_USE(name_str) BEGIN_TAG PACKAGE_USE_TAG ( :FILE __FILE__ :LINE __LINE__ :NAME name_str)
 #define PACKAGE_NICKNAME(name_str) BEGIN_TAG PACKAGE_NICKNAME_TAG ( :FILE __FILE__ :LINE __LINE__ :NAME name_str)
 #define PACKAGE_SHADOW(name_str) BEGIN_TAG PACKAGE_SHADOW_TAG ( :FILE __FILE__ :LINE __LINE__ :NAME name_str)
@@ -115,6 +118,7 @@ DOCGROUP(clasp)
 #define SYMBOL_SHADOW_EXPORT_SC_(pkg, name)
 #define INTERN_(ns, name) (ns::_sym_##name)
 #define CL_DEFCONSTANT_INT(ns, symbol, val) (INTERN_(ns, symbol)->defconstant(core::clasp_make_fixnum(val)))
+#define CL_DEFPARAMETER(ns, symbol, expression) (INTERN_(ns, symbol)->defparameter(expression))
 #define PACKAGE_USE(name_str)
 #define PACKAGE_NICKNAME(name_str)
 #define PACKAGE_SHADOW(name_str)

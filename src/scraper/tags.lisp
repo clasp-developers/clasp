@@ -176,6 +176,10 @@
    (symbol% :initarg :symbol% :accessor symbol%)
    (value% :initarg :value% :accessor value%)))
 
+(defclass tags:cl-defparameter-tag (source-tag)
+  ((namespace% :initarg :namespace% :reader tags:namespace%)
+   (symbol% :initarg :symbol% :accessor symbol%)))
+
 (defclass tags:symbol-tag (tag)
   ((namespace% :initform nil :initarg :namespace% :reader tags:namespace%)
    (package% :initform nil :initarg :package% :reader tags:package%)
@@ -364,6 +368,9 @@
     :namespace% (getf plist :namespace)
     :symbol% (getf plist :symbol)
     :value% (getf plist :value))
+  (define-tag-handler cl-defparameter-tag "CL_DEFPARAMETER_TAG" tags:cl-defparameter-tag
+    :namespace% (getf plist :namespace)
+    :symbol% (getf plist :symbol))
   (define-tag-handler package-use-tag "PACKAGE_USE_TAG" tags:package-use-tag
     :name% (getf plist :name))
   (define-tag-handler package-shadow-tag "PACKAGE_SHADOW_TAG" tags:package-shadow-tag

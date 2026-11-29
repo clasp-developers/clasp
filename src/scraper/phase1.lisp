@@ -36,7 +36,7 @@
   (functions nil) (methods nil) (class-methods nil) (classes nil) (symbols nil) (enums nil)
   (pregcstartups nil) (initializers nil) (exposes nil) (terminators nil)
   (forwards nil) (package-to-creates nil) (package-associations nil)
-  (defconstant-ints nil))
+  (defconstant-ints nil) (defparameters nil))
 
 (defgeneric interpret-tag1 (tag state))
 
@@ -121,6 +121,21 @@
            :lisp-name% (tags:symbol% tag)
            :value% (parse-cxx-decimal-integer (tags:value% tag)))
           (p1-defconstant-ints state))))
+
+;;; CL_DEFPARAMETER -- same shape as CL_DEFCONSTANT_INT, minus the value:
+;;; the scraper never sees (or needs) the C++ expression at all, since the
+;;; generated Lisp side is just a bare DEFVAR.
+
+(defmethod interpret-tag1 ((tag tags:cl-defparameter-tag) state)
+  (let* ((namespace (tags:namespace% tag))
+         (package-str (or (gethash namespace (p1-packages state))
+                           (error "CL_DEFPARAMETER ~s: no NAMESPACE_PACKAGE_ASSOCIATION for namespace ~s in this file"
+                                  tag namespace))))
+    (push (make-instance 'expose-defparameter
+           :file% (tags:file% tag) :line% (tags:line% tag) :character-offset% (tags:character-offset% tag)
+           :namespace% namespace :package-str% package-str
+           :lisp-name% (tags:symbol% tag))
+          (p1-defparameters state))))
 
 ;;; functions / extern functions
 
@@ -460,4 +475,5 @@ source file) into a FILE-UNIT."
      :forwards (nreverse (p1-forwards state))
      :package-to-creates (nreverse (p1-package-to-creates state))
      :package-associations (nreverse (p1-package-associations state))
-     :defconstant-ints (nreverse (p1-defconstant-ints state)))))
+     :defconstant-ints (nreverse (p1-defconstant-ints state))
+     :defparameters (nreverse (p1-defparameters state)))))

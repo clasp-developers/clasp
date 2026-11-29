@@ -494,7 +494,7 @@ void CoreExposer_O::define_essential_globals(LispPtr lisp) {
   ext::_sym__PLUS_processStandardOutput_PLUS_->defparameter(stdout_stream);
   ext::_sym__PLUS_processErrorOutput_PLUS_->defparameter(stderr_stream);
   ext::_sym__PLUS_process_terminal_io_PLUS_->defparameter(terminal_stream);
-  _sym_STARcurrentSourcePosInfoSTAR->defparameter(nil<T_O>());
+  CL_DEFPARAMETER(core, STARcurrentSourcePosInfoSTAR, nil<T_O>());
   cl::_sym_STARstandard_inputSTAR->defparameter(SynonymStream_O::make(ext::_sym__PLUS_processStandardInput_PLUS_));
   cl::_sym_STARstandard_outputSTAR->defparameter(SynonymStream_O::make(ext::_sym__PLUS_processStandardOutput_PLUS_));
   cl::_sym_STARerror_outputSTAR->defparameter(SynonymStream_O::make(ext::_sym__PLUS_processErrorOutput_PLUS_));

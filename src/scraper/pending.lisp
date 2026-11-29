@@ -50,7 +50,8 @@ namespace<->package tables, so it just passes through to phase 2 unchanged."))
    (forwards :initform nil :initarg :forwards :accessor unit-forwards)
    (package-to-creates :initform nil :initarg :package-to-creates :accessor unit-package-to-creates)
    (package-associations :initform nil :initarg :package-associations :accessor unit-package-associations)
-   (defconstant-ints :initform nil :initarg :defconstant-ints :accessor unit-defconstant-ints))
+   (defconstant-ints :initform nil :initarg :defconstant-ints :accessor unit-defconstant-ints)
+   (defparameters :initform nil :initarg :defparameters :accessor unit-defparameters))
   (:documentation "The complete interpreted contents of one source file -- fully resolved
 except for the two genuinely cross-file categories (PENDING-CLASS, PENDING-SYMBOL)
 and a method's :CLASS% slot (see the discussion above).  FUNCTIONS holds real
