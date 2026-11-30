@@ -38,15 +38,6 @@
   (uiop:symbol-call \"CLASP-FOREIGN-TYPES-GENERATOR\" \"GENERATE-FLI-TYPES\"
    fli-types.h fli-specs.lisp foreign-types.sexp))"))
 
-(defmethod print-prologue (configuration (name (eql :generate-lisp-info)) output-stream)
-  (declare (ignore configuration))
-  (format output-stream "~
-(let ((s (open (core:argv 3) :if-exists :supersede :if-does-not-exist :create :direction :output)))
-  (print `(in-package #:cmp) s)
-  (print `(defvar +cxx-data-structures-info+ ',(llvm-sys:cxx-data-structures-info)) s)
-  (close s))
-(core:quit)"))
-
 (defmethod print-prologue (configuration (name (eql :update-unicode)) output-stream)
   (declare (ignore configuration))
   (print-asdf-stub output-stream t :unicode-data)

@@ -149,7 +149,6 @@
              #~"kernel/cmp/compile-file.lisp"
              ;; native compiler
              #~"kernel/cleavir/literal-package.lisp"
-             #@"runtime-info.lisp"
              #~"kernel/cleavir/runtime-info.lisp"
              #~"kernel/cleavir/jit-setup.lisp"
              #~"kernel/cmp/cmpsetup.lisp"
