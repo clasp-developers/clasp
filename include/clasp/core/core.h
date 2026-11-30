@@ -107,8 +107,6 @@ class type_info;
 #include <memory>
 #include <map>
 
-#define VARARGS
-
 #include <clasp/core/gcInterface.h>
 // #include <cstdio>
 

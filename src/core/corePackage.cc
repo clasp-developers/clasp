@@ -363,9 +363,6 @@ static List_sp compute_features() {
   features = Cons_O::create(_lisp->internKeyword("UNICODE"), features);
 #endif
   features = Cons_O::create(_lisp->internKeyword("LLVM" CXX_MACRO_STRING(__clang_major__)), features);
-#ifdef VARARGS
-  features = Cons_O::create(_lisp->internKeyword("VARARGS"), features);
-#endif
 #ifdef _DEBUG_BUILD
   features = Cons_O::create(_lisp->internKeyword("DEBUG-BUILD"), features);
 #else // _RELEASE_BUILD
