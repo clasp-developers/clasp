@@ -32,15 +32,12 @@
   (declare (ignore configuration))
   (format output-stream "~
 (let ((s (open (core:argv 3) :if-exists :supersede :if-does-not-exist :create :direction :output)))
-  (print *features* s)
-  (close s))
-(let ((s (open (core:argv 4) :if-exists :supersede :if-does-not-exist :create :direction :output)))
   (print `(in-package #:cmp) s)
   (print `(defvar +cxx-data-structures-info+ ',(llvm-sys:cxx-data-structures-info)) s)
   (close s))
 ;; This is probably the worst, in terms of pidginness.
 ;; In primitive Clasp we have no operator for mapping over a vector.
-(let ((s (open (core:argv 5) :if-exists :supersede :if-does-not-exist :create :direction :output)))
+(let ((s (open (core:argv 4) :if-exists :supersede :if-does-not-exist :create :direction :output)))
   (print `(in-package #:clasp-ffi) s)
   (print `(eval-when (:compile-toplevel)
             (defparameter *foreign-type-specs*

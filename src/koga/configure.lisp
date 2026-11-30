@@ -591,6 +591,8 @@ is not compatible with snapshots.")
                                                                :scraper)
                                                          :version-h
                                                          (list (make-source #P"version.h" :variant))
+                                                         :features-sexp
+                                                         (list (make-source #P"generated/features.sexp" :variant))
                                                          :base-translations
                                                          (list (make-source #P"generated/base-translations.lisp" :variant)
                                                                :base)
