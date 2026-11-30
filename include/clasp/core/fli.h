@@ -494,7 +494,7 @@ public:
 
   // SLOT ACCESS
   CL_DEFMETHOD core::Symbol_sp PERCENTlisp_symbol() { return m_lisp_symbol; }; // e.g. :unsigned-int
-  CL_DEFMETHOD core::String_sp PERCENTlisp_name() { return m_lisp_name; };     // e.g. unisgned_int
+  CL_DEFMETHOD core::String_sp PERCENTlisp_name() { return m_lisp_name; };     // e.g. unsigned_int
   CL_DEFMETHOD core::Integer_sp PERCENTsize() { return m_size; };              // size in bytes
   CL_DEFMETHOD core::Fixnum_sp PERCENTalignment() { return m_alignment; };     // alignment in bytes
   CL_DEFMETHOD core::String_sp PERCENTcxx_name() { return m_cxx_name; };       // e.g. "unsigned int"
