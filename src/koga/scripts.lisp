@@ -28,29 +28,22 @@
 (ninja:with-timestamp-preserving-stream (stream (first (uiop:command-line-arguments)))
   (cmpref:generate-virtual-machine-header stream))"))
 
+(defmethod print-prologue (configuration (name (eql :generate-fli-types)) output-stream)
+  (declare (ignore configuration))
+  (print-asdf-stub output-stream t :ninja)
+  (format output-stream "
+(destructuring-bind (fli-types.h fli-specs.lisp script foreign-types.sexp)
+    (uiop:command-line-arguments)
+  (load script)
+  (uiop:symbol-call \"CLASP-FOREIGN-TYPES-GENERATOR\" \"GENERATE-FLI-TYPES\"
+   fli-types.h fli-specs.lisp foreign-types.sexp))"))
+
 (defmethod print-prologue (configuration (name (eql :generate-lisp-info)) output-stream)
   (declare (ignore configuration))
   (format output-stream "~
 (let ((s (open (core:argv 3) :if-exists :supersede :if-does-not-exist :create :direction :output)))
   (print `(in-package #:cmp) s)
   (print `(defvar +cxx-data-structures-info+ ',(llvm-sys:cxx-data-structures-info)) s)
-  (close s))
-;; This is probably the worst, in terms of pidginness.
-;; In primitive Clasp we have no operator for mapping over a vector.
-(let ((s (open (core:argv 4) :if-exists :supersede :if-does-not-exist :create :direction :output)))
-  (print `(in-package #:clasp-ffi) s)
-  (print `(eval-when (:compile-toplevel)
-            (defparameter *foreign-type-specs*
-              '(,@(let ((len (length clasp-ffi:*foreign-type-spec-table*)))
-                    (labels ((frob (index accum)
-                               (if (>= index len) (return-from frob accum))
-                               (let ((spec (aref clasp-ffi:*foreign-type-spec-table* index)))
-                                 (frob (+ index 1)
-                                       (if spec
-                                           (cons (cons (clasp-ffi:%lisp-symbol spec) index) accum)
-                                           accum)))))
-                      (frob 0 nil))))))
-         s)
   (close s))
 (core:quit)"))
 

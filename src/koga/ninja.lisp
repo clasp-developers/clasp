@@ -91,6 +91,10 @@
                     :command (lisp-command "generate-vm-header.lisp" "$out $in")
                     :restat 1
                     :description "Generating VM header from $in")
+  (ninja:write-rule output-stream :generate-fli-types
+                    :command (lisp-command "generate-fli-types.lisp" "$out $in")
+                    :restat 1
+                    :description "Generating FLI type info from $in")
   (ninja:write-rule output-stream :generate-lisp-info
                     :command "$clasp -n -- $out <generate-lisp-info.lisp >/dev/null"
                     :description "Generating info from Clasp runtime"
@@ -340,6 +344,15 @@
     (ninja:write-build output-stream :install-file
                                 :inputs (list header)
                                 :outputs (list installed-header))))
+
+(defmethod print-variant-target-sources
+    (configuration (name (eql :ninja)) output-stream (target (eql :fli-types)) sources
+     &key &allow-other-keys
+     &aux (header (make-source "fli-types.h" :variant-generated))
+          (specs (make-source "fli-specs.lisp" :variant-generated)))
+  (ninja:write-build output-stream :generate-fli-types
+                     :inputs sources
+                     :outputs (list header specs)))
 
 (defmethod print-variant-target-source
     (configuration (name (eql :ninja)) output-stream (target (eql :libclasp))
@@ -638,7 +651,6 @@
      &key &allow-other-keys)
   (let* ((features.sexp (make-source "generated/features.sexp" :variant))
          (runtime-info.lisp (make-source "runtime-info.lisp" :variant-generated))
-         (fli-specs.lisp (make-source "fli-specs.lisp" :variant-generated))
          (generated-encodings.lisp
            (make-source "generated-encodings.lisp" :variant-generated))
          (bytecode-image (image-source configuration :mode :bytecode))
@@ -657,7 +669,7 @@
                            (source-fasl source :type "nfasl"))
                          sources)))
     (ninja:write-build output-stream :generate-lisp-info
-                       :outputs (list runtime-info.lisp fli-specs.lisp)
+                       :outputs (list runtime-info.lisp)
                        :clasp clasp-with-env
                        :implicit-inputs (list iclasp libclasp))
     (ninja:write-build output-stream :generate-encodings

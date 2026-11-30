@@ -534,6 +534,8 @@ is not compatible with snapshots.")
                                                                :scraper)
                                                          :generate-vm-header
                                                          (list (make-source #P"generate-vm-header.lisp" :build))
+                                                         :generate-fli-types
+                                                         (list (make-source #P"generate-fli-types.lisp" :build))
                                                          :generate-lisp-info
                                                          (list (make-source #p"generate-lisp-info.lisp" :build))
                                                          :compile-bytecode-image
@@ -585,7 +587,7 @@ is not compatible with snapshots.")
                                                                :libclasp :iclasp :base :modules :extension
                                                                :extension-link :snapshot :install-bin :install-code
                                                                :clasp :regression-tests :analyzer :analyze
-                                                               :tags :install-extension-code :vm-header)
+                                                               :tags :install-extension-code :vm-header :fli-types)
                                                          :config-h
                                                          (list (make-source #P"config.h" :variant)
                                                                :scraper)

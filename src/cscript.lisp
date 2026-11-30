@@ -35,6 +35,10 @@
            #@"type_map_scraped.lisp"
            #@"runtime_variables_scraped.lisp")
 
+(k:sources :fli-types
+           #~"lisp/generate-foreign-types.lisp"
+           #~"core/foreign-types.sexp")
+
 (k:sources :install-code
            #~"bdwgc/include/"
            #~"schubfach/")

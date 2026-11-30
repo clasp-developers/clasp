@@ -103,6 +103,7 @@ THE SOFTWARE.
 #include <clasp/core/compiler.h>
 #include <clasp/core/symbolTable.h>
 #include <clasp/core/fli.h>
+#include <fli-types.h>
 #include <clasp/core/numbers.h>
 #include <clasp/core/character.h>
 #include <clasp/core/array.h>
@@ -129,21 +130,14 @@ THE SOFTWARE.
 //   LOCAL DEFINES
 // ---------------------------------------------------------------------------
 
-// This is a hell of a "macro" ... Here are the descriptions of the params:
-// TST           => core::ComplexVector_T_sp - SmartPtr to a symbol holding the
-//                                           an array of ForeignTypeSpec_sp
-// LISP_SYM_TYPE => :char, :short, ...     - The keyword representing the type
-//                                           on Lisp sie
-// CXX_SYM_VAR   => char, short, ...       - The C++ variable denominating the
-//                                           Lisp symbol. This will be expanded
-//                                           info: kw::_sym_char, kw::_sym_short
+// The types registered below come from src/core/foreign-types.sexp via the
+// generated fli-types.h, which defines CLASP_FLI_FOREIGN_TYPES(_) to expand
+// _(LISP_SYM_TYPE, CXX_TYPE, CXX_DESC_STR) once per type:
+// LISP_SYM_TYPE => char, short, ...       - The keyword representing the type
+//                                           on the Lisp side, also used to
+//                                           form kw::_sym_<LISP_SYM_TYPE>
+// CXX_TYPE      => char, short, ...       - The C++ type, used for sizeof/alignof
 // CXX_DESC_STR  => "char", "short", ...   - A string, used as a description
-
-#define CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(TST, LISP_SYM_TYPE, CXX_TYPE, CXX_SYM_VAR, CXX_DESC_STR)                              \
-  {                                                                                                                                \
-    SYMBOL_EXPORT_SC_(KeywordPkg, LISP_SYM_TYPE);                                                                                  \
-    TST->vectorPushExtend(make_foreign_type<CXX_TYPE>::doit(CXX_SYM_VAR, CXX_DESC_STR));                                           \
-  }
 
 // ---------------------------------------------------------------------------
 //   NAMESPACE
@@ -255,39 +249,14 @@ inline void register_foreign_types(void) {
 
   core::ComplexVector_T_sp sp_tst = core::ComplexVector_T_O::make(32, nil<core::T_O>(), core::make_fixnum(0));
 
-  //  - 1.1 : CREATE FOREIGN TYPE SPECS
+  //  - 1.1 : CREATE FOREIGN TYPE SPECS, from src/core/foreign-types.sexp via fli-types.h
 
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, char, char, kw::_sym_char, "char");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, unsigned_char, unsigned char, kw::_sym_unsigned_char, "unsigned char");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, short, short, kw::_sym_short, "short");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, unsigned_short, unsigned short, kw::_sym_unsigned_short, "short");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, int, int, kw::_sym_int, "int");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, unsigned_int, unsigned int, kw::_sym_unsigned_int, "unsigned int");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, long, long, kw::_sym_long, "long");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, unsigned_long, unsigned long, kw::_sym_unsigned_long, "unsigned long");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, long_long, long long, kw::_sym_long_long, "long long");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, unsigned_long_long, unsigned long long, kw::_sym_unsigned_long_long,
-                                       "unsigned long long");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, unsigned_char, unsigned char, kw::_sym_unsigned_char, "unsigned char");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, int8, int8_t, kw::_sym_int8, "int8");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, uint8, uint8_t, kw::_sym_uint8, "uint8");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, int16, int16_t, kw::_sym_int16, "int16");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, uint16, uint16_t, kw::_sym_uint16, "uint16");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, int32, int32_t, kw::_sym_int32, "int32");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, uint32, uint32_t, kw::_sym_uint32, "uint32");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, int64, int64_t, kw::_sym_int64, "int64");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, uint64, uint64_t, kw::_sym_uint64, "uint64");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, double, double, kw::_sym_double, "double");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, float, float, kw::_sym_float, "float");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, long_double, long double, kw::_sym_long_double, "long double");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, time, time_t, kw::_sym_time, "time");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, pointer, void*, kw::_sym_pointer, "pointer");
-
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, size, size_t, kw::_sym_size, "size");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, ssize, ssize_t, kw::_sym_ssize, "ssize");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, ptrdiff, ptrdiff_t, kw::_sym_ptrdiff, "ptrdiff");
-
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, pointer, void*, kw::_sym_void, "void");
+#define CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(LISP_SYM_TYPE, CXX_TYPE, CXX_DESC_STR)                                                \
+  {                                                                                                                                 \
+    SYMBOL_EXPORT_SC_(KeywordPkg, LISP_SYM_TYPE);                                                                                  \
+    sp_tst->vectorPushExtend(make_foreign_type<CXX_TYPE>::doit(kw::_sym_##LISP_SYM_TYPE, CXX_DESC_STR));                           \
+  }
+  CLASP_FLI_FOREIGN_TYPES(CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE)
 #undef CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE
 
   //  - 1.2 : ASSIGN FOREGN TYPE SPEC TABLE TO GLOBAL SYMBOL
