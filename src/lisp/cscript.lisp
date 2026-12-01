@@ -1,9 +1,9 @@
 (defun add-base-sources (target)
   (k:sources target
-             #@"runtime-packages.lisp"
-             #@"runtime-functions.lisp"
-             #@"runtime-variables.lisp"
-             #@"type-map.lisp"
+             #@"runtime_packages_scraped.lisp"
+             #@"runtime_functions_scraped.lisp"
+             #@"runtime_variables_scraped.lisp"
+             #@"type_map_scraped.lisp"
              #~"kernel/contrib-packages.lisp"
              #~"kernel/cmp/cmpref-package.lisp"
              ;; Enough CLOS to call generic functions
@@ -26,7 +26,7 @@
              #~"kernel/clos/make.lisp"
              #~"kernel/clos/print.lisp"
              #~"kernel/clos/misc.lisp"
-             #@"cxx-classes.lisp"
+             #@"cxx_classes_scraped.lisp"
              #~"kernel/clos/base-satiation.lisp"
              ;; Library
              #~"kernel/lsp/debug.lisp"
@@ -149,7 +149,6 @@
              #~"kernel/cmp/compile-file.lisp"
              ;; native compiler
              #~"kernel/cleavir/literal-package.lisp"
-             #@"runtime-info.lisp"
              #~"kernel/cleavir/runtime-info.lisp"
              #~"kernel/cleavir/jit-setup.lisp"
              #~"kernel/cmp/cmpsetup.lisp"

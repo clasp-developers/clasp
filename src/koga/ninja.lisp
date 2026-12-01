@@ -91,10 +91,10 @@
                     :command (lisp-command "generate-vm-header.lisp" "$out $in")
                     :restat 1
                     :description "Generating VM header from $in")
-  (ninja:write-rule output-stream :generate-lisp-info
-                    :command "$clasp -n -- $out <generate-lisp-info.lisp >/dev/null"
-                    :description "Generating info from Clasp runtime"
-                    :restat 1)
+  (ninja:write-rule output-stream :generate-fli-types
+                    :command (lisp-command "generate-fli-types.lisp" "$out $in")
+                    :restat 1
+                    :description "Generating FLI type info from $in")
   (ninja:write-rule output-stream :generate-encodings
                     :command (lisp-command "generate-encodings.lisp" "$out $in")
                     :description "Generating character encoding tables"
@@ -340,6 +340,15 @@
     (ninja:write-build output-stream :install-file
                                 :inputs (list header)
                                 :outputs (list installed-header))))
+
+(defmethod print-variant-target-sources
+    (configuration (name (eql :ninja)) output-stream (target (eql :fli-types)) sources
+     &key &allow-other-keys
+     &aux (header (make-source "fli-types.h" :variant-generated))
+          (specs (make-source "fli-specs.lisp" :variant-generated)))
+  (ninja:write-build output-stream :generate-fli-types
+                     :inputs sources
+                     :outputs (list header specs)))
 
 (defmethod print-variant-target-source
     (configuration (name (eql :ninja)) output-stream (target (eql :libclasp))
@@ -636,17 +645,7 @@
 (defmethod print-variant-target-sources
     (configuration (name (eql :ninja)) output-stream (target (eql :base)) sources
      &key &allow-other-keys)
-  (let* ((features.sexp (make-source "features.sexp" :variant-generated))
-         (runtime-packages.lisp (make-source "runtime-packages.lisp"
-                                             :variant-generated))
-         (cxx-classes.lisp (make-source "cxx-classes.lisp" :variant-generated))
-         (runtime-functions.lisp (make-source "runtime-functions.lisp"
-                                              :variant-generated))
-         (runtime-variables.lisp (make-source "runtime-variables.lisp"
-                                              :variant-generated))
-         (runtime-info.lisp (make-source "runtime-info.lisp" :variant-generated))
-         (type-map.lisp (make-source "type-map.lisp" :variant-generated))
-         (fli-specs.lisp (make-source "fli-specs.lisp" :variant-generated))
+  (let* ((features.sexp (make-source "generated/features.sexp" :variant))
          (generated-encodings.lisp
            (make-source "generated-encodings.lisp" :variant-generated))
          (bytecode-image (image-source configuration :mode :bytecode))
@@ -664,13 +663,6 @@
          (nfasls (mapcar (lambda (source)
                            (source-fasl source :type "nfasl"))
                          sources)))
-    (ninja:write-build output-stream :generate-lisp-info
-                       :outputs (list features.sexp runtime-packages.lisp
-                                      cxx-classes.lisp runtime-functions.lisp
-                                      runtime-variables.lisp runtime-info.lisp
-                                      type-map.lisp fli-specs.lisp)
-                       :clasp clasp-with-env
-                       :implicit-inputs (list iclasp libclasp))
     (ninja:write-build output-stream :generate-encodings
                        :inputs (list (make-source "tools-for-build/encodingdata.txt" :code))
                        :outputs (list generated-encodings.lisp))

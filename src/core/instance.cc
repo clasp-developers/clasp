@@ -147,8 +147,10 @@ void Instance_O::initializeClassSlots(Creator_sp creator, gctools::BaseHeader_s:
   //  ASSERT(gctools::Header_s::StampWtagMtag::is_shifted_stamp(stamp));
   SimpleBaseString_sp sbsr = SimpleBaseString_O::make("CALHISR");
   SimpleBaseString_sp sbsw = SimpleBaseString_O::make("CALHISW");
+  this->instanceSet(REF_SPECIALIZER_DIRECT_METHODS, nil<T_O>());
   this->instanceSet(REF_SPECIALIZER_MUTEX, mp::SharedMutex_O::make_shared_mutex(sbsr, sbsw));
   this->instanceSet(REF_SPECIALIZER_CALL_HISTORY_GENERIC_FUNCTIONS, nil<T_O>());
+  this->instanceSet(REF_CLASS_DIRECT_SLOTS, nil<T_O>());
   this->instanceSet(REF_CLASS_DIRECT_SUBCLASSES, nil<T_O>());
   this->instanceSet(REF_CLASS_DIRECT_SUPERCLASSES, nil<T_O>());
   this->instanceSet(REF_CLASS_DIRECT_DEFAULT_INITARGS, nil<T_O>());

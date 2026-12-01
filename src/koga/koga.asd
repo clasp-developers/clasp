@@ -21,6 +21,7 @@
                (:file "units")
                (:file "scripts")
                (:file "config-header")
+               (:file "features")
                (:file "ninja")
                (:file "compile-commands")
                (:file "archive")))

@@ -103,6 +103,7 @@ THE SOFTWARE.
 #include <clasp/core/compiler.h>
 #include <clasp/core/symbolTable.h>
 #include <clasp/core/fli.h>
+#include <fli-types.h>
 #include <clasp/core/numbers.h>
 #include <clasp/core/character.h>
 #include <clasp/core/array.h>
@@ -129,26 +130,14 @@ THE SOFTWARE.
 //   LOCAL DEFINES
 // ---------------------------------------------------------------------------
 
-// This is a hell of a "macro" ... Here are the descriptions of the params:
-// TST           => core::ComplexVector_T_sp - SmartPtr to a symbol holding the
-//                                           an array of ForeignTypeSpec_sp
-// IDX           => int                    - Numeric index number as an index
-//                                           into the TST array
-// LISP_SYM_TYPE => :char, :short, ...     - The keyword representing the type
-//                                           on Lisp sie
-// CXX_SYM_VAR   => char, short, ...       - The C++ variable demoniating the
-//                                           Lisp symbol. This will be expanded
-//                                           info: kw::_sym_char, kw::_sym:short
+// The types registered below come from src/core/foreign-types.sexp via the
+// generated fli-types.h, which defines CLASP_FLI_FOREIGN_TYPES(_) to expand
+// _(LISP_SYM_TYPE, CXX_TYPE, CXX_DESC_STR) once per type:
+// LISP_SYM_TYPE => char, short, ...       - The keyword representing the type
+//                                           on the Lisp side, also used to
+//                                           form kw::_sym_<LISP_SYM_TYPE>
+// CXX_TYPE      => char, short, ...       - The C++ type, used for sizeof/alignof
 // CXX_DESC_STR  => "char", "short", ...   - A string, used as a description
-// CLASP_MEM_REF_MAK_OBJ_FN =>               A function name for a fucntion,
-//                                           that translates memory content
-//                                           into a lisp value.
-
-#define CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(TST, IDX, LISP_SYM_TYPE, CXX_TYPE, CXX_SYM_VAR, CXX_DESC_STR)                         \
-  {                                                                                                                                \
-    SYMBOL_EXPORT_SC_(KeywordPkg, LISP_SYM_TYPE);                                                                                  \
-    register_foreign_type<CXX_TYPE>::doit(TST, IDX, CXX_SYM_VAR, CXX_DESC_STR);                                                    \
-  }
 
 // ---------------------------------------------------------------------------
 //   NAMESPACE
@@ -174,9 +163,9 @@ const std::string FROM_OBJECT_FN_NAME_PREFIX("from_object_");
 // ---------------------------------------------------------------------------
 
 void register_foreign_types(void);
-void register_foreign_type_spec(core::ComplexVector_T_sp sp_tst, uint32_t n_index, const core::Symbol_sp lisp_symbol,
-                                const std::string& lisp_name, const size_t size, const size_t alignment,
-                                const std::string& cxx_name);
+ForeignTypeSpec_sp make_foreign_type_spec(const core::Symbol_sp lisp_symbol,
+                                          const std::string& lisp_name, const size_t size, const size_t alignment,
+                                          const std::string& cxx_name);
 
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
@@ -188,8 +177,8 @@ template <typename T, typename... U> size_t get_fn_address(std::function<T(U...)
 
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
-template <typename T> struct register_foreign_type {
-  static void doit(core::ComplexVector_T_sp sp_tst, uint32_t n_index, core::Symbol_sp lisp_symbol, const std::string& cxx_name) {
+template <typename T> struct make_foreign_type {
+  static ForeignTypeSpec_sp doit(core::Symbol_sp lisp_symbol, const std::string& cxx_name) {
     size_t size = sizeof(T);
     size_t alignment = std::alignment_of<T>::value;
 
@@ -198,7 +187,7 @@ template <typename T> struct register_foreign_type {
     std::string lisp_name = lisp_symbol->symbolNameAsString();
     std::replace(lisp_name.begin(), lisp_name.end(), '-', '_');
 
-    register_foreign_type_spec(sp_tst, n_index, lisp_symbol, lisp_name, size, alignment, cxx_name);
+    return make_foreign_type_spec(lisp_symbol, lisp_name, size, alignment, cxx_name);
   };
 };
 
@@ -214,9 +203,9 @@ template <typename T> struct register_foreign_type {
 
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
-void register_foreign_type_spec(core::ComplexVector_T_sp sp_tst, uint32_t n_index, const core::Symbol_sp lisp_symbol,
-                                const std::string& lisp_name, const size_t size, const size_t alignment,
-                                const std::string& cxx_name) {
+ForeignTypeSpec_sp make_foreign_type_spec(const core::Symbol_sp lisp_symbol,
+                                          const std::string& lisp_name, const size_t size, const size_t alignment,
+                                          const std::string& cxx_name) {
 
   std::locale loc = std::locale("C");
   std::string tmp_str;
@@ -239,16 +228,14 @@ void register_foreign_type_spec(core::ComplexVector_T_sp sp_tst, uint32_t n_inde
   }
   from_object_fn_name = from_object_fn_name_stream.str();
 
+  DEBUG_PRINT(BF("%s (%s:%d) | Registered type %s with size = %d and alignment = %d\n.") % __FUNCTION__ % __FILE__ % __LINE__ %
+              lisp_name % size % alignment);
+
   // Frank: Why are the functions being initialized as NIL rather than as functions?
-  ForeignTypeSpec_sp sp_fts = ForeignTypeSpec_O::create(
+  return ForeignTypeSpec_O::create(
       lisp_symbol, core::Str_O::create(lisp_name), core::make_fixnum(size), core::make_fixnum(alignment),
       core::Str_O::create(cxx_name), nil<core::Function_O>(), core::Str_O::create(to_object_fn_name),
       core::Str_O::create(from_object_fn_name), nil<clasp_ffi::ForeignData_O>(), nil<clasp_ffi::ForeignData_O>());
-
-  sp_tst->rowMajorAset(n_index, sp_fts->asSmartPtr());
-
-  DEBUG_PRINT(BF("%s (%s:%d) | Registered type %s with size = %d and alignment = %d\n.") % __FUNCTION__ % __FILE__ % __LINE__ %
-              lisp_name % size % alignment);
 };
 
 // ---------------------------------------------------------------------------
@@ -258,50 +245,23 @@ void register_foreign_type_spec(core::ComplexVector_T_sp sp_tst, uint32_t n_inde
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
 inline void register_foreign_types(void) {
-
-  uint32_t n_index = 0;
-
   // STEP 1 : REGISTER FOREIGN TYPES
 
-  core::ComplexVector_T_sp sp_tst = core::ComplexVector_T_O::make(64, nil<core::T_O>());
+  core::ComplexVector_T_sp sp_tst = core::ComplexVector_T_O::make(32, nil<core::T_O>(), core::make_fixnum(0));
 
-  //  - 1.1 : CREATE FOREIGN TYPE SPECS
+  //  - 1.1 : CREATE FOREIGN TYPE SPECS, from src/core/foreign-types.sexp via fli-types.h
 
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, char, char, kw::_sym_char, "char");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, unsigned_char, unsigned char, kw::_sym_unsigned_char, "unsigned char");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, short, short, kw::_sym_short, "short");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, unsigned_short, unsigned short, kw::_sym_unsigned_short, "short");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, int, int, kw::_sym_int, "int");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, unsigned_int, unsigned int, kw::_sym_unsigned_int, "unsigned int");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, long, long, kw::_sym_long, "long");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, unsigned_long, unsigned long, kw::_sym_unsigned_long, "unsigned long");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, long_long, long long, kw::_sym_long_long, "long long");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, unsigned_long_long, unsigned long long, kw::_sym_unsigned_long_long,
-                                       "unsigned long long");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, unsigned_char, unsigned char, kw::_sym_unsigned_char, "unsigned char");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, int8, int8_t, kw::_sym_int8, "int8");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, uint8, uint8_t, kw::_sym_uint8, "uint8");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, int16, int16_t, kw::_sym_int16, "int16");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, uint16, uint16_t, kw::_sym_uint16, "uint16");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, int32, int32_t, kw::_sym_int32, "int32");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, uint32, uint32_t, kw::_sym_uint32, "uint32");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, int64, int64_t, kw::_sym_int64, "int64");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, uint64, uint64_t, kw::_sym_uint64, "uint64");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, double, double, kw::_sym_double, "double");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, float, float, kw::_sym_float, "float");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, long_double, long double, kw::_sym_long_double, "long double");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, time, time_t, kw::_sym_time, "time");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, pointer, void*, kw::_sym_pointer, "pointer");
-
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, size, size_t, kw::_sym_size, "size");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, ssize, ssize_t, kw::_sym_ssize, "ssize");
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, ptrdiff, ptrdiff_t, kw::_sym_ptrdiff, "ptrdiff");
-
-  CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(sp_tst, n_index++, pointer, void*, kw::_sym_void, "void");
+#define CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE(LISP_SYM_TYPE, CXX_TYPE, CXX_DESC_STR)                                                \
+  {                                                                                                                                 \
+    SYMBOL_EXPORT_SC_(KeywordPkg, LISP_SYM_TYPE);                                                                                  \
+    sp_tst->vectorPushExtend(make_foreign_type<CXX_TYPE>::doit(kw::_sym_##LISP_SYM_TYPE, CXX_DESC_STR));                           \
+  }
+  CLASP_FLI_FOREIGN_TYPES(CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE)
+#undef CLASP_CORE_FLI_REGISTER_FOREIGN_TYPE
 
   //  - 1.2 : ASSIGN FOREGN TYPE SPEC TABLE TO GLOBAL SYMBOL
 
-  _sym_STARforeign_type_spec_tableSTAR->defparameter(sp_tst);
+  CL_DEFPARAMETER(clasp_ffi, STARforeign_type_spec_tableSTAR, sp_tst);
 }
 
 // ---------------------------------------------------------------------------

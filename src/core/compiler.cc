@@ -665,7 +665,7 @@ void initialize_compiler_primitives(LispPtr lisp) {
   comp::_sym_STARcodeWalkerSTAR->defparameter(nil<T_O>());
   comp::_sym_STARsourceLocationsSTAR->makeSpecial();
   comp::_sym_STARbtb_compile_hookSTAR->defparameter(nil<T_O>());
-  comp::_sym_STARautocompile_hookSTAR->defparameter(nil<T_O>());
+  CL_DEFPARAMETER(comp, STARautocompile_hookSTAR, nil<T_O>());
   {
     HashTable_sp ids = HashTable_O::createEqual();
     comp::_sym_STARoptimization_identitiesSTAR->defparameter(ids);

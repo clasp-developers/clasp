@@ -4239,8 +4239,8 @@ void initialize_llvmo_expose() {
   _sym_STARmostRecentLlvmFinalizationTimeSTAR->defparameter(core::DoubleFloat_O::create(0.0));
   _sym_STARaccumulatedLlvmFinalizationTimeSTAR->defparameter(core::DoubleFloat_O::create(0.0));
   _sym_STARnumberOfLlvmFinalizationsSTAR->defparameter(core::make_fixnum(0));
-  _sym_STARaccumulatedClangLinkTimeSTAR->defparameter(core::DoubleFloat_O::create(0.0));
-  _sym_STARnumberOfClangLinksSTAR->defparameter(core::make_fixnum(0));
+  CL_DEFPARAMETER(llvmo, STARaccumulatedClangLinkTimeSTAR, core::DoubleFloat_O::create(0.0));
+  CL_DEFPARAMETER(llvmo, STARnumberOfClangLinksSTAR, core::make_fixnum(0));
 }
 
 }; // namespace llvmo

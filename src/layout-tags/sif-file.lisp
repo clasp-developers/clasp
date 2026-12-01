@@ -1,9 +1,11 @@
-(in-package :cscrape)
+(in-package :tags)
 
 ;;; ---------------------------------------------------------------------------
 ;;; Writer.  Each record is emitted as a plain Common Lisp s-expression:
 ;;;     (TAG-CLASS :slot value :slot value ... :contains (...))
 ;;; The :contains slot of a kind-tag holds child tags recursively.
+;;; Fully generic over any CLOS class via closer-mop.
+;;; Slots with a :contains initarg are treated specially.
 ;;; ---------------------------------------------------------------------------
 
 (defun tag->sexp (tag)
@@ -35,15 +37,6 @@
       (loop for tag in tags
             do (prin1 (tag->sexp tag) stream)
                (terpri stream)))))
-
-(defun generate-sif-file (input output)
-  "* Arguments
-- input :: A pathname.
-- output :: A pathname.
-* Description
-Read the input .i file and extract the tags from it and write out a .sif file"
-  (write-sif-file (process-all-recognition-elements (read-entire-file input))
-                  output))
 
 ;;; ---------------------------------------------------------------------------
 ;;; Reader.  Plain s-expressions, dispatched by tag-class symbol.  Recursively
@@ -78,7 +71,7 @@ Read the input .i file and extract the tags from it and write out a .sif file"
   "Read a .sif file written in the legacy {tag :slot value ...} bracket
    syntax.  Each {} form is read as (apply #'make-instance ...).  Inner
    records (fixed-field, variable-*) appear as sibling top-level tags with
-   no :contains nesting — the kind-tag's :contains slot defaults to nil
+   no :contains nesting -- the kind-tag's :contains slot defaults to nil
    and interpret-tags' state-cur-kind machinery handles the grouping."
   (let* ((*readtable* (copy-readtable))
          (*package*   (find-package :tags)))
@@ -101,8 +94,8 @@ Read the input .i file and extract the tags from it and write out a .sif file"
 * Description
 Read a list of tags from the sif file.  Auto-detects the file format by
 peeking at its first non-whitespace character:
-  '(' — modern s-expression format with nested :contains.
-  '{' — legacy bracket format (kept readable for transition convenience)."
+  '(' -- modern s-expression format with nested :contains.
+  '{' -- legacy bracket format (kept readable for transition convenience)."
   (let* ((sif-pathname (pathname sif-file))
          (first-char   (first-non-whitespace-char sif-pathname)))
     (cond

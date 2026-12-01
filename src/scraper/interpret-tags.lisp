@@ -2,9 +2,14 @@
 
 ;;; ------------------------------------------------------------
 ;;;
-;;; Interpret the tags and generate objects used to generate code
-;;;
-;;;
+;;; The declarative data model GENERATE-CODE consumes (EXPOSE-DEFUN,
+;;; EXPOSED-CLASS, etc.), plus the handful of genuinely cross-file/shared
+;;; algorithms phase1.lisp/phase2.lisp couldn't duplicate and shouldn't:
+;;; CALCULATE-CLASS-STAMPS-AND-FLAGS, RESOLVE-BASE-AND-META-CLASSES,
+;;; CHECK-SYMBOL-AGAINST-PREVIOUS, ORDER-PACKAGES-BY-USE,
+;;; BEST-METHOD-NAME/ENSURE-FUNCTION-METHOD-NAME, and INTERPRET-KIND-TAG (the
+;;; static analyzer's own per-class-record interpretation, reused unchanged
+;;; by MERGE-ANALYZER-TAG in phase2.lisp).
 
 (define-condition bad-cl-defun/defmethod ()
   ((tag :initarg :tag :accessor tag)
@@ -68,6 +73,51 @@
 (defclass expose-pregcstartup (expose-code function-mixin)
   ((signature% :initform nil :initarg :signature% :accessor signature%)))
 
+(defclass expose-defconstant-int ()
+  ((file% :initarg :file% :accessor file%)
+   (line% :initarg :line% :accessor line%)
+   (character-offset% :initarg :character-offset% :accessor character-offset%)
+   (namespace% :initarg :namespace% :accessor namespace%)
+   (package-str% :initarg :package-str% :accessor package-str%)
+   (lisp-name% :initarg :lisp-name% :accessor lisp-name%)
+   (value% :initarg :value% :accessor value%)))
+
+(defclass expose-defparameter ()
+  ((file% :initarg :file% :accessor file%)
+   (line% :initarg :line% :accessor line%)
+   (character-offset% :initarg :character-offset% :accessor character-offset%)
+   (namespace% :initarg :namespace% :accessor namespace%)
+   (package-str% :initarg :package-str% :accessor package-str%)
+   (lisp-name% :initarg :lisp-name% :accessor lisp-name%)))
+
+(defun parse-cxx-integer (str)
+  "Parse STR as a C++ integer literal: an optional leading
++/-, then a radix prefix -- 0x/0X (hex), 0b/0B (binary), or a leading 0
+followed by more digits (octal) -- or no prefix at all (decimal), then an
+optional run of integer-literal suffix letters (u/U/l/L, any
+order/repetition -- e.g. 86400L, 0x2AU, 0755).  No digit separators ('),
+no expressions.
+Returns NIL if STR isn't a supported integer literal, which happens for
+e.g. enum constants."
+  (let* ((body (string-right-trim "uUlL" str))
+         (sign (if (and (plusp (length body)) (char= (char body 0) #\-)) -1 1))
+         (unsigned (if (and (plusp (length body)) (find (char body 0) "+-"))
+                       (subseq body 1)
+                       body)))
+    (multiple-value-bind (radix digits)
+        (cond ((and (>= (length unsigned) 2) (char= (char unsigned 0) #\0)
+                 (member (char unsigned 1) '(#\x #\X)))
+               (values 16 (subseq unsigned 2)))
+              ((and (>= (length unsigned) 2) (char= (char unsigned 0) #\0)
+                 (member (char unsigned 1) '(#\b #\B)))
+               (values 2 (subseq unsigned 2)))
+              ((and (>= (length unsigned) 2) (char= (char unsigned 0) #\0))
+               (values 8 (subseq unsigned 1)))
+              (t (values 10 unsigned)))
+      (when (and (plusp (length digits))
+                 (every (lambda (c) (digit-char-p c radix)) digits))
+        (* sign (parse-integer digits :radix radix))))))
+
 (defclass expose-defun (expose-code function-mixin)
   ((signature% :initform nil :initarg :signature% :accessor signature%)
    (provide-declaration% :initform t :initarg :provide-declaration% :accessor provide-declaration%)))
@@ -120,14 +170,23 @@
    (class-methods% :initform nil :initarg :class-methods% :accessor class-methods%)
    (direct-subclasses% :initform nil :accessor direct-subclasses%)
    (stamp% :initform nil :accessor stamp%)
-   (flags% :initform nil :accessor flags%)))
+   (flags% :initform nil :accessor flags%)
+   ;; Resolved by RESOLVE-BASE-AND-META-CLASSES (called alongside
+   ;; CALCULATE-CLASS-STAMPS-AND-FLAGS, once the full CLASSES hash is final):
+   ;; BASE-CLASS% is the actual EXPOSED-CLASS object BASE% names, or NIL if
+   ;; that C++ base was never itself LISP_CLASS-tagged (a legitimate, silently
+   ;; tolerated case -- see CALCULATE-CLASS-STAMPS-AND-FLAGS's own identical
+   ;; tolerance for an unresolvable super-class-key).  META-CLASS-OBJECT% is
+   ;; the SYNTHETIC-METACLASS that META-CLASS% names.
+   (base-class% :initform nil :accessor base-class%)
+   (meta-class-object% :initform nil :accessor meta-class-object%)))
 
 (defun is-exposed-class (object)
   (let ((is-exposed (if (typep object 'exposed-class)
                         (slot-boundp object 'class-tag%)
                         nil)))
     is-exposed))
-    
+
 
 (defmethod print-object ((object exposed-class) stream)
   (print-unreadable-object (object stream :type t)
@@ -265,22 +324,155 @@ Sort the packages in order of how they use each other."
 (defun check-symbol-against-previous (symbol previous-symbols)
   "* Arguments
 - symbol :: A symbol
-- previous-symbols :: A hash-table
+- previous-symbols :: A hash-table mapping PACKAGE%/LISP-NAME% keys to a
+  list of every distinct-by-C++-NAME% symbol already seen for that key.
 * Description
-Compare the symbol against previous definitions of symbols - if there is a mismatch in definition signal an error"
+Most Lisp-visible names have exactly one C++ identity behind them, so this
+list usually has zero or one entries -- but a few have more than one on
+purpose: e.g. COMMON-LISP:COMPLEX has both a class's own CXX-NAME=
+\"Complex_O\" exposition (from its LISP_CLASS's companion
+DETAILED_SYMBOL_EXTERNAL) and a separate, plain SYMBOL_EXTERNAL tag
+(src/core/num_co.cc) whose C++-NAME% defaults to \"complex\" since that
+tag carries no :CXX-NAME of its own -- each needs its own
+_sym_<c++-name> extern declaration downstream (GENERATE-CODE-FOR-SYMBOLS),
+so neither may be dropped in favor of the other just because they share a
+Lisp-visible name.
+
+SYMBOL is only a genuine duplicate (dropped) when one with the same
+C++-NAME% is already in that list -- the common case there being the same
+macro tag, living in a shared header, scraped once per translation unit
+that #includes it, with no new information in the repeat.  When that
+match is found, warn on any mismatch in export/shadow status against it.
+
+Returns T if SYMBOL should be kept, NIL if it's a genuine repeat."
   (let* ((key (format nil "~a/~a" (package% symbol) (lisp-name% symbol)))
-         (previous (gethash key previous-symbols)))
-    (if previous
+         (previous-list (gethash key previous-symbols))
+         (same-cxx (find (c++-name% symbol) previous-list :key #'c++-name% :test #'string=)))
+    (when same-cxx
+      (when (not (eq (exported% symbol) (exported% same-cxx)))
+        (warn "The symbol ~a in package ~a was declared twice with different export status - c++-names ~a ~a" (lisp-name% symbol) (package% symbol) (c++-name% symbol) (c++-name% same-cxx)))
+      (when (not (eq (shadow% symbol) (shadow% same-cxx)))
+        (warn "The symbol ~a in package ~a was declared twice with different shadow status - c++-names ~a ~a" (lisp-name% symbol) (package% symbol) (c++-name% symbol) (c++-name% same-cxx))))
+    (if same-cxx
+        nil
         (progn
-          (when (not (eq (exported% symbol) (exported% previous)))
-            (warn "The symbol ~a in package ~a was declared twice with different export status - c++-names ~a ~a" (lisp-name% symbol) (package% symbol) (c++-name% symbol) (c++-name% previous)))
-          (when (not (eq (shadow% symbol) (shadow% previous)))
-            (warn "The symbol ~a in package ~a was declared twice with different shadow status - c++-names ~a ~a" (lisp-name% symbol) (package% symbol) (c++-name% symbol) (c++-name% previous))))
-        (setf (gethash key previous-symbols) symbol))))
+          (push symbol (gethash key previous-symbols))
+          t))))
 
 (defun shift-stamp (unshifted-stamp)
   "Stamps are now preshifted two bits and have the object tag #B01 attached to them"
   unshifted-stamp)
+
+;;; ---------------------------------------------------------------------------
+;;; Metaclasses.  META-CLASS% on an EXPOSED-CLASS is always a raw C++
+;;; expression string (MAYBE-META-CLASS in tags.lisp).
+;;;
+;;; The set of metaclasses is small, fixed, and enumerated directly.
+;;; All six are listed below even though, as of this writing, only
+;;; _TheBuiltInClass (the default) and _TheDerivableCxxClass
+;;; (the one LISP_META_CLASS, on DerivableCxxObject_O) are ever actually
+;;; referenced by a real META-CLASS% value.
+
+(defclass synthetic-metaclass ()
+  ((cxx-expr% :initarg :cxx-expr% :accessor cxx-expr%)
+   (lisp-name% :initarg :lisp-name% :accessor lisp-name%)))
+
+(defmethod print-object ((object synthetic-metaclass) stream)
+  (print-unreadable-object (object stream :type t)
+    (format stream "~a" (lisp-name% object))))
+
+(defun make-synthetic-metaclass (cxx-expr package-name symbol-name)
+  (make-instance 'synthetic-metaclass
+   :cxx-expr% cxx-expr
+   :lisp-name% (format nil "~s" (format nil "~a:~a" package-name symbol-name))))
+
+(defparameter *synthetic-metaclasses*
+  (let ((table (make-hash-table :test #'equal)))
+    (dolist (entry (list (make-synthetic-metaclass "_lisp->_Roots._TheClass" "COMMON-LISP" "CLASS")
+                         (make-synthetic-metaclass "_lisp->_Roots._TheBuiltInClass" "COMMON-LISP" "BUILT-IN-CLASS")
+                         (make-synthetic-metaclass "_lisp->_Roots._TheStandardClass" "COMMON-LISP" "STANDARD-CLASS")
+                         (make-synthetic-metaclass "_lisp->_Roots._TheStructureClass" "COMMON-LISP" "STRUCTURE-CLASS")
+                         (make-synthetic-metaclass "_lisp->_Roots._TheDerivableCxxClass" "CORE" "DERIVABLE-CXX-CLASS")
+                         (make-synthetic-metaclass "_lisp->_Roots._TheClbindCxxClass" "CORE" "CLBIND-CXX-CLASS")))
+      (setf (gethash (cxx-expr% entry) table) entry))
+    table)
+  "Fixed table of all six metaclass singletons INITIALIZE_ALLOCATE_METACLASSES
+in src/gctools/exposeClasses0.cc builds, keyed by the canonical (no leading
+\"::\") form of the C++ expression that names each one.")
+
+(defun strip-leading-scope (string)
+  "Strip a leading \"::\" (C++ absolute-scope qualifier) if present.  The
+scraper's own macro-text capture (MAKE-CLASS-KEY, a LISP_META_CLASS(...)
+call's argument) preserves this verbatim, but the equivalent value as derived
+by the static analyzer (KIND's own BASE% method, from clang's AST -- see
+PARENT-CLASS/LISP-CLASS-BASE) never has it: clang has no notion of \"written
+with an explicit ::\", it just reports the fully-resolved, namespace-less name
+for anything at global scope.  Any code comparing one of these strings against
+a known constant (e.g. the RootClass sentinel, or a *SYNTHETIC-METACLASSES*
+key) needs both spellings to hit the same comparison, since which one you get
+for the very same C++ entity depends on whether that class also has analyzer
+KIND data merged in (see CLASS-KEY%/BASE%'s KIND-specialized methods, and the
+multiple-inheritance precedence discussion in EXPOSED-INTERNAL-CLASS-KIND) --
+it is NOT a reliable signal of anything else about the string."
+  (if (and (>= (length string) 2) (string= "::" string :end2 2))
+      (subseq string 2)
+      string))
+
+(defun lookup-synthetic-metaclass (meta-class-expr)
+  "Look META-CLASS-EXPR (a META-CLASS% string, e.g. from MAYBE-META-CLASS) up
+in *SYNTHETIC-METACLASSES*, after STRIP-LEADING-SCOPE normalizes away a
+leading \"::\" if present.  Errors on unknown metaclasses."
+  (let ((found (gethash (strip-leading-scope meta-class-expr) *synthetic-metaclasses*)))
+    (unless found
+      (error "Unknown metaclass expression ~s -- add it to *SYNTHETIC-METACLASSES* in interpret-tags.lisp if this is a real new metaclass singleton" meta-class-expr))
+    found))
+
+(define-constant +root-class-sentinel+ "RootClass"
+  :test 'string=
+  :documentation
+  "RootClass is special as the base of T_O. T is the top of the Lisp class
+hierarchy and so RootClass is not visible to Lisp. This marker is checked by
+the scraper for identifying this case. Stored here in its canonical,
+no-leading-\"::\" form (see STRIP-LEADING-SCOPE) -- compare against that, not
+against BASE% directly.")
+
+(defun resolve-base-and-meta-classes (classes)
+  "For every EXPOSED-CLASS in CLASSES, resolve META-CLASS-OBJECT% to the
+SYNTHETIC-METACLASS that META-CLASS% names, and BASE-CLASS% to the actual
+EXPOSED-CLASS object BASE% names, or NIL only when BASE% is NIL or is the
+explicit +ROOT-CLASS-SENTINEL+; any other unresolvable BASE% is an error.
+
+An unresolvable, non-sentinel BASE% almost always means the base class *is*
+tagged, just not under the key this scraper's naive namespace-prefixing
+derived -- e.g. a class written as plain \"General_O\" from within a
+namespace that reaches core::General_O only via a `using namespace core;`,
+not by writing core::General_O explicitly.  The fix is normally to qualify
+the base name in the C++ source, not to relax this check."
+  (maphash (lambda (key class)
+             (declare (ignore key))
+             ;; CLASSES also holds plain KIND records -- C++ classes the
+             ;; static analyzer found and computed GC layout for, but which
+             ;; were never LISP_CLASS/LISP_EXTERNAL_CLASS-tagged (so never
+             ;; CHANGE-CLASSed into an EXPOSED-*-CLASS-KIND in MERGE-CLASS).
+             ;; Those have no Lisp-side base or metaclass concept at all --
+             ;; skip them here, same as everywhere else that distinguishes
+             ;; "actually exposed" from "analyzer-only" via TYPEP EXPOSED-CLASS.
+             (when (typep class 'exposed-class)
+               (let ((base-key (base% class)))
+                 (setf (base-class% class)
+                       (cond
+                         ((null base-key) nil)
+                         ((string= (strip-leading-scope base-key) +root-class-sentinel+) nil)
+                         (t (let ((candidate (gethash base-key classes)))
+                              (or (and (typep candidate 'exposed-class) candidate)
+                                  (error "Class ~a's base ~s was not found among the LISP_CLASS/LISP_EXTERNAL_CLASS-tagged classes.~@
+Either give it an explicit ~s base like core::T_O does, if it's genuinely meant to have no Lisp-side parent, or qualify ~
+the base name with its namespace in the C++ source (e.g. core::General_O instead of General_O) if it relies on ~
+`using namespace ...;` for C++ to find it -- this scraper's namespace-prefixing can't see through that."
+                                         (class-key% class) base-key +root-class-sentinel+)))))))
+               (setf (meta-class-object% class)
+                     (lookup-synthetic-metaclass (meta-class% class)))))
+           classes))
 
 (defun calculate-class-stamps-and-flags (classes gc-managed-types)
   (declare (optimize (debug 3)))
@@ -318,249 +510,6 @@ Compare the symbol against previous definitions of symbols - if there is a misma
                (setf (stamp% type) (shift-stamp (incf cur-unshifted-stamp))))
              gc-managed-types)))
 
-(defstruct (tag-interpreter-state (:conc-name "STATE-"))
-  (cur-lambda nil)
-  (cur-priority nil)
-  (cur-name nil)
-  (cur-docstring nil)
-  (cur-docstring-long nil)
-  (cur-unwind-coop nil)
-  (cur-declare nil)
-  (cur-package-nickname-tags nil)
-  (cur-package-use-tags nil)
-  (forwards nil)
-  (cur-package-shadow-tags nil) (cur-namespace-tag nil) (cur-class nil)
-  (cur-meta-class nil) (cur-begin-enum nil) (cur-values nil) (cur-kind nil)
-  (enums nil) (initializers nil) (exposes nil)
-  (terminators nil) (pregcstartups nil)
-  (namespace-to-assoc (make-hash-table :test #'equal))
-  (package-to-assoc (make-hash-table :test #'equal))
-  (packages (make-hash-table :test #'equal)) ; map ns/package to package string
-  (packages-to-create nil)
-  (classes (make-hash-table :test #'equal))
-  (gc-managed-types (make-hash-table :test #'equal))
-  (functions nil) (symbols nil)
-  (setf-functions nil)
-  (previous-symbols (make-hash-table :test #'equal)))
-
-(defgeneric interpret-tag (tag state))
-
-(defmethod interpret-tag ((tag tags:namespace-package-association-tag) state)
-  (setf (gethash (tags:namespace% tag) (state-namespace-to-assoc state)) tag)
-  (setf (gethash (tags:package% tag) (state-package-to-assoc state)) tag)
-  (setf (gethash (tags:namespace% tag) (state-packages state))
-        (tags:package-str% tag))
-  (setf (gethash (tags:package% tag) (state-packages state))
-        (tags:package-str% tag))
-  (setf (gethash (tags:package-str% tag) (state-packages state))
-        (tags:package-str% tag))
-  (pushnew (make-instance 'package-to-create
-             :file% (tags:file% tag)
-             :line% (tags:line% tag)
-             :character-offset% (tags:character-offset% tag)
-             :name% (tags:package-str% tag)
-             :packages-to-use% (mapcar (lambda (x) (tags:name% x))
-                                       (state-cur-package-use-tags state))
-             :shadow% (mapcar (lambda (x) (tags:name% x))
-                              (state-cur-package-shadow-tags state))
-             :nicknames% (mapcar (lambda (x) (tags:name% x))
-                                 (state-cur-package-nickname-tags state)))
-           (state-packages-to-create state)
-           :test #'string=
-           :key (lambda (x) (name% x)))
-  (setf (state-cur-package-use-tags state) nil
-        (state-cur-package-shadow-tags state) nil
-        (state-cur-package-nickname-tags state) nil))
-
-(defmethod interpret-tag ((tag tags:forwards-tag) state)
-  (push tag (state-forwards state)))
-(defmethod interpret-tag ((tag tags:namespace-tag) state)
-  (setf (state-cur-namespace-tag state) tag))
-(defmethod interpret-tag ((tag tags:cl-name-tag) state)
-  (setf (state-cur-name state) tag))
-(defmethod interpret-tag ((tag tags:meta-class-tag) state)
-  (setf (state-cur-meta-class state) tag))
-(defmethod interpret-tag ((tag tags:cl-lispify-name-tag) state)
-  (setf (state-cur-name state) tag))
-(defmethod interpret-tag ((tag tags:cl-pkg-name-tag) state)
-  (setf (state-cur-name state) tag))
-(defmethod interpret-tag ((tag tags:cl-lambda-tag) state)
-  (setf (state-cur-lambda state) tag))
-(defmethod interpret-tag ((tag tags:cl-declare-tag) state)
-  (setf (state-cur-declare state) tag))
-(defmethod interpret-tag ((tag tags:cl-docstring-tag) state)
-  (setf (state-cur-docstring state) tag))
-(defmethod interpret-tag ((tag tags:cl-docstring-long-tag) state)
-  (setf (state-cur-docstring-long state) tag))
-(defmethod interpret-tag ((tag tags:cl-unwind-coop-tag) state)
-  (setf (state-cur-unwind-coop state) tag))
-(defmethod interpret-tag ((tag tags:cl-priority-tag) state)
-  (setf (state-cur-priority state) tag))
-(defmethod interpret-tag ((tag tags:package-nickname-tag) state)
-  (push tag (state-cur-package-nickname-tags state)))
-(defmethod interpret-tag ((tag tags:package-use-tag) state)
-  (push tag (state-cur-package-use-tags state)))
-(defmethod interpret-tag ((tag tags:package-shadow-tag) state)
-  (push tag (state-cur-package-shadow-tags state)))
-
-(defmethod interpret-tag ((tag tags:cl-defun-tag) state)
-  (error-if-bad-expose-info-setup tag
-                                  (state-cur-name state)
-                                  (state-cur-lambda state)
-                                  (state-cur-declare state)
-                                  (state-cur-docstring state)
-                                  (state-cur-docstring-long state)
-                                  (state-cur-priority state))
-  (let* ((packaged-function-name
-           (maybe-override-name (state-cur-namespace-tag state)
-                                (state-cur-name state)
-                                (packaged-name (state-cur-namespace-tag state)
-                                               tag (state-packages state))
-                                (state-packages state))))
-    (let* ((namespace (tags:namespace% (state-cur-namespace-tag state)))
-           (signature (tags:signature-text% tag))
-           (signature-text (tags:signature-text% tag))
-           (lambda-list (or (tags:maybe-lambda-list (state-cur-lambda state))
-                            (parse-lambda-list-from-signature signature-text)))
-           (declare-form (tags:maybe-declare (state-cur-declare state)))
-           (docstring (tags:maybe-docstring (state-cur-docstring state)))
-           (docstring-long (tags:maybe-docstring-long (state-cur-docstring-long state)))
-           (unwind-coop (tags:maybe-unwind-coop (state-cur-unwind-coop state)))
-           (priority (tags:maybe-priority (state-cur-priority state))))
-      (multiple-value-bind (function-name full-function-name simple-function)
-          (extract-function-name-from-signature signature-text tag)
-        (declare (ignore function-name))
-        (warn-unqualified-signature-types signature-text namespace tag)
-        (pushnew (make-instance 'expose-defun
-                                :namespace% namespace
-                                :lisp-name% (ensure-function-method-name packaged-function-name)
-                                :function-name% full-function-name
-                                :file% (tags:file% tag)
-                                :line% (tags:line% tag)
-                                :character-offset% (tags:character-offset% tag)
-                                :lambda-list% lambda-list
-                                :declare% declare-form
-                                :docstring% docstring
-                                :docstring-long% docstring-long
-                                :unwind-coop% unwind-coop
-                                :priority% priority
-                                :provide-declaration% simple-function
-                                :signature% signature)
-                 (state-functions state)
-                 :test #'string=
-                 :key (lambda (obj) (function-method-name-key (lisp-name% obj))))
-        (setf (state-cur-lambda state) nil
-              (state-cur-declare state) nil
-              (state-cur-docstring state) nil
-              (state-cur-docstring-long state) nil
-              (state-cur-unwind-coop state) nil
-              (state-cur-priority state) nil
-              (state-cur-name state) nil)))))
-
-(defmethod interpret-tag ((tag tags:cl-defun-setf-tag) state)
-  ;; identical to previous case, except for...
-  (error-if-bad-expose-info-setup tag
-                                  (state-cur-name state)
-                                  (state-cur-lambda state)
-                                  (state-cur-declare state)
-                                  (state-cur-docstring state)
-                                  (state-cur-docstring-long state)
-                                  (state-cur-priority state))
-  (let* ((packaged-function-name
-           (maybe-override-name (state-cur-namespace-tag state)
-                                (state-cur-name state)
-                                (packaged-name (state-cur-namespace-tag state)
-                                               tag (state-packages state))
-                                (state-packages state))))
-    (let* ((namespace (tags:namespace% (state-cur-namespace-tag state)))
-           (signature (tags:signature-text% tag))
-           (signature-text (tags:signature-text% tag))
-           (lambda-list (or (tags:maybe-lambda-list (state-cur-lambda state))
-                            (parse-lambda-list-from-signature signature-text)))
-           (declare-form (tags:maybe-declare (state-cur-declare state)))
-           (docstring (tags:maybe-docstring (state-cur-docstring state)))
-           (docstring-long (tags:maybe-docstring-long (state-cur-docstring-long state)))
-           (unwind-coop (tags:maybe-unwind-coop (state-cur-unwind-coop state)))
-           (priority (tags:maybe-priority (state-cur-priority state))))
-      (multiple-value-bind (function-name full-function-name simple-function)
-          (extract-function-name-from-signature signature-text tag)
-        (declare (ignore function-name))
-        (warn-unqualified-signature-types signature-text namespace tag)
-        (pushnew (make-instance 'expose-defun-setf ; here.
-                                :namespace% namespace
-                                :lisp-name% (ensure-function-method-name packaged-function-name)
-                                :function-name% full-function-name
-                                :file% (tags:file% tag)
-                                :line% (tags:line% tag)
-                                :character-offset% (tags:character-offset% tag)
-                                :lambda-list% lambda-list
-                                :declare% declare-form
-                                :docstring% docstring
-                                :docstring-long% docstring-long
-                                :unwind-coop% unwind-coop
-                                :priority% priority
-                                :provide-declaration% simple-function
-                                :signature% signature)
-                 (state-setf-functions state)
-                 :test #'string=
-                 :key (lambda (obj) (function-method-name-key (lisp-name% obj))))
-        (setf (state-cur-lambda state) nil
-              (state-cur-declare state) nil
-              (state-cur-docstring state) nil
-              (state-cur-docstring-long state) nil
-              (state-cur-unwind-coop state) nil
-              (state-cur-priority state) nil
-              (state-cur-name state) nil)))))
-
-(defmethod interpret-tag ((tag tags:cl-extern-defun-tag) state)
-  (error-if-bad-expose-info-setup tag
-                                  (state-cur-name state)
-                                  (state-cur-lambda state)
-                                  (state-cur-declare state)
-                                  (state-cur-docstring state)
-                                  (state-cur-docstring-long state))
-  (let* ((packaged-function-name
-           (maybe-override-name
-            (state-cur-namespace-tag state)
-            (state-cur-name state)
-            (packaged-name
-             (state-cur-namespace-tag state) tag (state-packages state))
-            (state-packages state)))
-         (pointer (string-trim " " (tags:pointer% tag)))
-         (function-name (extract-function-name-from-pointer pointer tag))
-         (function-ptr (esrap:parse 'function-ptr pointer))
-         (namespace (function-ptr-namespace function-ptr))
-         (lambda-list (or (tags:maybe-lambda-list (state-cur-lambda state))
-                          (and (function-ptr-type function-ptr)
-                               (convert-function-ptr-to-lambda-list
-                                function-ptr))))
-         (declare-form (tags:maybe-declare (state-cur-declare state)))
-         (docstring (tags:maybe-docstring (state-cur-docstring state)))
-         (docstring-long (tags:maybe-docstring-long (state-cur-docstring-long state)))
-         )
-    (pushnew (make-instance 'expose-extern-defun
-               :namespace% namespace
-               :lisp-name% (ensure-function-method-name packaged-function-name)
-               :function-name% function-name
-               :file% (tags:file% tag)
-               :line% (tags:line% tag)
-               :character-offset% (tags:character-offset% tag)
-               :lambda-list% lambda-list
-               :declare% declare-form
-               :docstring% docstring
-               :docstring-long% docstring-long
-               :pointer% pointer
-               :function-ptr% function-ptr)
-             (state-functions state)
-             :test #'string=
-             :key (lambda (obj) (function-method-name-key (lisp-name% obj))))
-    (setf (state-cur-lambda state) nil
-          (state-cur-declare state) nil
-          (state-cur-docstring state) nil
-          (state-cur-docstring-long state) nil
-          (state-cur-priority state) nil
-          (state-cur-name state) nil)))
-
 (defun ensure-function-method-name (obj)
   (unless (typep obj 'function-method-name)
     (error "~s must be a function-method-name" obj))
@@ -574,573 +523,45 @@ Compare the symbol against previous definitions of symbols - if there is a misma
     (setf (class% copy) (lispify-symbol-name (subseq class-name 0 (- (length class-name) 2))))
     copy))
 
-(defmethod interpret-tag ((tag tags:cl-defmethod-tag) state)
-  (error-if-bad-expose-info-setup tag
-                                  (state-cur-name state)
-                                  (state-cur-lambda state)
-                                  (state-cur-declare state)
-                                  (state-cur-docstring state)
-                                  (state-cur-docstring-long state))
-  (multiple-value-bind (tag-class-name method-name)
-      (cscrape:extract-method-name-from-signature (tags:signature-text% tag))
-    (let* ((class-name (or tag-class-name (tags:name% (state-cur-class state))))
-           (class-key
-             (make-class-key (state-cur-namespace-tag state) class-name))
-           (class (gethash class-key (state-classes state)))
-           (packaged-method-name (maybe-override-name
-                                  (state-cur-namespace-tag state)
-                                  (state-cur-name state)
-                                  (packaged-name (state-cur-namespace-tag state)
-                                                 method-name
-                                                 (state-packages state))
-                                  (state-packages state)))
-           (best-lisp-name (best-method-name class-name packaged-method-name))
-           (signature-text (tags:signature-text% tag))
-           (lambda-list (or (tags:maybe-lambda-list (state-cur-lambda state))
-                            (parse-lambda-list-from-signature signature-text
-                                                              :class class)))
-           (declare-form (tags:maybe-declare (state-cur-declare state)))
-           (docstring (tags:maybe-docstring (state-cur-docstring state)))
-           (docstring-long (tags:maybe-docstring-long (state-cur-docstring-long state)))
-           )
-      (unless class (error "For cl-defmethod-tag couldn't find class ~a"
-                           class-key))
-      (pushnew (make-instance 'expose-defmethod
-                              :class% class
-                              :class-name% class-name
-                              :lisp-name% (ensure-function-method-name packaged-method-name)
-                              :best-lisp-name% (ensure-function-method-name best-lisp-name)
-                              :method-name% method-name
-                              :file% (tags:file% tag)
-                              :line% (tags:line% tag)
-                              :character-offset% (tags:character-offset% tag)
-                              :lambda-list% lambda-list
-                              :declare% declare-form
-                              :docstring% docstring
-                              :docstring-long% docstring-long
-                              )
-               (methods% class)
-               :test #'string=
-               :key (lambda (obj) (function-method-name-key (lisp-name% obj))))))
-  (setf (state-cur-lambda state) nil
-        (state-cur-declare state) nil
-        (state-cur-docstring state) nil
-        (state-cur-docstring-long state) nil        
-        (state-cur-priority state) nil
-        (state-cur-name state) nil))
+;;; ---------------------------------------------------------------------------
+;;; INTERPRET-KIND-TAG is the static analyzer's own per-class-record
+;;; interpretation, for interpreting a
+;;; CLASS-KIND/TEMPLATED-KIND/CONTAINER-KIND/BITUNIT-CONTAINER-KIND record.
+;;; It recurses into a kind-tag's nested FIXED-FIELD/VARIABLE-* children via
+;;; INTERPRET-TAG, used only here. Most tag interpretation is actually done in
+;;; phase1.lisp.
 
-(defmethod interpret-tag ((tag tags:clasp-defmethod-tag) state)
-  (error-if-bad-expose-info-setup tag
-                                  (state-cur-name state)
-                                  (state-cur-lambda state)
-                                  (state-cur-declare state)
-                                  (state-cur-docstring state)
-                                  (state-cur-docstring-long state))
-  (multiple-value-bind (tag-class-name method-name)
-      (cscrape:extract-method-name-from-signature (tags:signature-text% tag))
-    (let* ((class-name (or tag-class-name (tags:name% (state-cur-class state))))
-           (class-key
-             (make-class-key (state-cur-namespace-tag state) class-name))
-           (class (gethash class-key (state-classes state)))
-           (packaged-method-name (maybe-override-name
-                                  (state-cur-namespace-tag state)
-                                  (state-cur-name state)
-                                  (packaged-name (state-cur-namespace-tag state)
-                                                 method-name
-                                                 (state-packages state))
-                                  (state-packages state)))
-           (signature-text (tags:signature-text% tag))
-           (lambda-list (or (tags:maybe-lambda-list (state-cur-lambda state))
-                            (parse-lambda-list-from-signature signature-text
-                                                              :class class)))
-           (declare-form (tags:maybe-declare (state-cur-declare state)))
-           (docstring (tags:maybe-docstring (state-cur-docstring state)))
-           (docstring-long (tags:maybe-docstring-long (state-cur-docstring-long state)))           
-           )
-      (unless class (error "For clasp-defmethod-tag couldn't find class ~a"
-                           class-key))
-      (pushnew (make-instance 'expose-defmethod
-                 :class% class
-                 :lisp-name% (ensure-function-method-name packaged-method-name)
-                 :best-lisp-name% (ensure-function-method-name packaged-method-name) ;; maybe later we change them to class/method-name
-                 :method-name% method-name
-                 :file% (tags:file% tag)
-                 :line% (tags:line% tag)
-                 :character-offset% (tags:character-offset% tag)
-                 :lambda-list% lambda-list
-                 :declare% declare-form
-                 :docstring% docstring
-                 :docstring-long% docstring-long                 
-                 )
-               (methods% class)
-               :test #'string=
-               :key (lambda (obj) (function-method-name-key (lisp-name% obj))))))
-  (setf (state-cur-lambda state) nil
-        (state-cur-declare state) nil
-        (state-cur-docstring state) nil
-        (state-cur-docstring-long state) nil        
-        (state-cur-priority state) nil
-        (state-cur-name state) nil))
+(defgeneric interpret-tag (tag kind))
 
-(defmethod interpret-tag ((tag tags:cl-def-class-method-tag) state)
-  (error-if-bad-expose-info-setup tag
-                                  (state-cur-name state)
-                                  (state-cur-lambda state)
-                                  (state-cur-declare state)
-                                  (state-cur-docstring state)
-                                  (state-cur-docstring-long state))
- (multiple-value-bind (tag-class-name method-name)
-     (cscrape:extract-class-method-name-from-signature
-      (tags:signature-text% tag))
-   (let* ((class-name (or tag-class-name (tags:name% (state-cur-class state))))
-          (class-key
-            (make-class-key (state-cur-namespace-tag state) class-name))
-          (class (gethash class-key (state-classes state)))
-          (packaged-method-name (maybe-override-name
-                                 (state-cur-namespace-tag state)
-                                 (state-cur-name state)
-                                 (packaged-name (state-cur-namespace-tag state)
-                                                method-name
-                                                (state-packages state))
-                                 (state-packages state)))
-          (signature-text (tags:signature-text% tag))
-          (lambda-list (or (tags:maybe-lambda-list (state-cur-lambda state))
-                           (parse-lambda-list-from-signature signature-text)))
-          (declare-form (tags:maybe-declare (state-cur-declare state)))
-          (docstring (tags:maybe-docstring (state-cur-docstring state)))
-          (docstring-long (tags:maybe-docstring-long (state-cur-docstring-long state)))          
-          )
-     (unless class (error "For cl-def-class-method-tag couldn't find class ~a"
-                          class-key))
-     (pushnew (make-instance 'expose-def-class-method
-                :class% class
-                :lisp-name% (ensure-function-method-name packaged-method-name)
-                :method-name% method-name
-                :file% (tags:file% tag)
-                :line% (tags:line% tag)
-                :character-offset% (tags:character-offset% tag)
-                :lambda-list% lambda-list
-                :declare% declare-form
-                :docstring% docstring
-                :docstring-long% docstring-long                
-                )
-              (class-methods% class)
-              :test #'string=
-              :key (lambda (obj) (function-method-name-key (lisp-name% obj))))))
- (setf (state-cur-lambda state) nil
-       (state-cur-declare state) nil
-       (state-cur-docstring state) nil
-       (state-cur-docstring-long state) nil       
-       (state-cur-priority state) nil
-       (state-cur-name state) nil))
-
-(defmethod interpret-tag ((tag tags:cl-extern-defmethod-tag) state)
-  (error-if-bad-expose-info-setup tag
-                                  (state-cur-name state)
-                                  (state-cur-lambda state)
-                                  (state-cur-declare state)
-                                  (state-cur-docstring state)
-                                  (state-cur-docstring-long state))
-  (let* ((method-name
-           (extract-method-name-from-pointer (tags:pointer% tag) tag))
-         (class-name (tags:class-name% tag))
-         (class-key (make-class-key (state-cur-namespace-tag state) class-name))
-         (class (gethash class-key (state-classes state)))
-         (packaged-method-name
-           (maybe-override-name
-            (state-cur-namespace-tag state)
-            (state-cur-name state)
-            (packaged-name (state-cur-namespace-tag state) method-name
-                           (state-packages state))
-            (state-packages state)))
-         (best-lisp-name (best-method-name class-name packaged-method-name))
-         (lambda-list (or (tags:maybe-lambda-list (state-cur-lambda state)) ""))
-         (declare-form (tags:maybe-declare (state-cur-declare state)))
-         (docstring (tags:maybe-docstring (state-cur-docstring state)))
-         (docstring-long (tags:maybe-docstring-long (state-cur-docstring-long state)))         
-         (pointer (tags:pointer% tag)))
-    (unless class (error "Couldn't find class ~a" class-key))
-    (pushnew (make-instance 'expose-extern-defmethod
-               :class% class
-               :lisp-name% (ensure-function-method-name packaged-method-name)
-               :best-lisp-name% (ensure-function-method-name best-lisp-name)
-               :method-name% method-name
-               :file% (tags:file% tag)
-               :line% (tags:line% tag)
-               :character-offset% (tags:character-offset% tag)
-               :lambda-list% lambda-list
-               :declare% declare-form
-               :docstring% docstring
-               :docstring-long% docstring-long               
-               :pointer% pointer)
-             (methods% class)
-             :test #'string=
-             :key (lambda (obj) (function-method-name-key (lisp-name% obj))))
-   (setf (state-cur-lambda state) nil
-         (state-cur-declare state) nil
-         (state-cur-docstring state) nil
-         (state-cur-docstring-long state) nil         
-         (state-cur-priority state) nil
-         (state-cur-name state) nil)))
-
-(defmethod interpret-tag ((tag tags:gc-managed-type-tag) state)
-  (let ((type-key (tags:c++type% tag)))
-    (unless (gethash type-key (state-gc-managed-types state))
-      (setf (gethash type-key (state-gc-managed-types state))
-            (make-instance 'gc-managed-type
-              :file% (tags:file% tag)
-              :line% (tags:line% tag)
-              :c++type% type-key)))))
-
-(defmethod interpret-tag ((tag tags:lisp-internal-class-tag) state)
-  (when (state-cur-docstring state) (error-if-bad-expose-info-setup* tag (state-cur-docstring state)))
-  (when (state-cur-docstring-long state) (error-if-bad-expose-info-setup* tag (state-cur-docstring-long state)))
-  (unless (state-cur-namespace-tag state) (error 'missing-namespace :tag tag))
-  (unless (string= (tags:namespace% (state-cur-namespace-tag state))
-                   (tags:namespace% tag))
-    (error 'namespace-mismatch :tag tag))
-  (setf (state-cur-class state) tag)
-  (let* ((class-key
-           (make-class-key (state-cur-namespace-tag state) (tags:name% tag)))
-         (class-kind (gethash class-key (state-classes state)))
-         (meta-class (tags:maybe-meta-class
-                      (state-cur-namespace-tag state)
-                      (state-cur-meta-class state)))
-         (docstring (tags:maybe-docstring (state-cur-docstring state)))
-         (docstring-long (tags:maybe-docstring-long (state-cur-docstring-long state)))         
-         (base (make-class-key (state-cur-namespace-tag state) (tags:base% tag)))
-         (lisp-name (lispify-class-name tag (state-packages state))))
-    (if class-kind
-        (progn
-          ;; add more info to the class definition
-          (when (typep class-kind 'kind)
-            (setf class-kind (change-class class-kind
-                                           'exposed-internal-class-kind
-                                           :file% (tags:file% tag)
-                                           :line% (tags:line% tag)
-                                           :package% (tags:package% tag)
-                                           :character-offset% (tags:character-offset% tag)
-                                           :meta-class% meta-class
-                                           :docstring% docstring
-                                           :docstring-long% docstring-long                                           
-                                           :base% base
-                                           :class-key% class-key
-                                           :lisp-name% lisp-name
-                                           :class-tag% tag))))
-        (setf (gethash class-key (state-classes state))
-              (make-instance 'exposed-internal-class
-                             :file% (tags:file% tag)
-                             :line% (tags:line% tag)
-                             :package% (tags:package% tag)
-                             :character-offset% (tags:character-offset% tag)
-                             :meta-class% meta-class
-                             :docstring% docstring
-                             :docstring-long% docstring-long                             
-                             :base% base
-                             :class-key% class-key
-                             :lisp-name% lisp-name
-                             :class-tag% tag))))
-  (setf
-   (state-cur-docstring state) nil
-   (state-cur-docstring-long state) nil   
-        (state-cur-priority state) nil
-        (state-cur-meta-class state) nil))
-
-(defmethod interpret-tag ((tag tags:lisp-external-class-tag) state)
-  (when (state-cur-docstring state)
-    (error-if-bad-expose-info-setup* tag (state-cur-docstring state)))
-  (when (state-cur-docstring-long state)
-    (error-if-bad-expose-info-setup* tag (state-cur-docstring-long state)))  
-  (unless (state-cur-namespace-tag state) (error 'missing-namespace :tag tag))
-  (unless (string= (tags:namespace% (state-cur-namespace-tag state))
-                   (tags:namespace% tag))
-    (error 'namespace-mismatch :tag tag))
-  (setf (state-cur-class state) tag)
-  (let* ((class-key
-           (make-class-key (state-cur-namespace-tag state) (tags:name% tag)))
-         (class-kind (gethash class-key (state-classes state)))
-         (meta-class (tags:maybe-meta-class
-                      (state-cur-namespace-tag state)
-                      (state-cur-meta-class state)))
-         (docstring (tags:maybe-docstring (state-cur-docstring state)))
-         (docstring-long (tags:maybe-docstring-long (state-cur-docstring-long state)))         
-         (base (make-class-key (state-cur-namespace-tag state) (tags:base% tag)))
-         (lisp-name (lispify-class-name tag (state-packages state))))
-    (if class-kind
-        (progn
-          ;; add more info to the class definition
-          (when (typep class-kind 'kind)
-            (setf class-kind (change-class class-kind
-                                           'exposed-external-class-kind
-                                           :file% (tags:file% tag)
-                                           :line% (tags:line% tag)
-                                           :package% (tags:package% tag)
-                                           :character-offset% (tags:character-offset% tag)
-                                           :meta-class% meta-class
-                                           :docstring% docstring
-                                           :docstring-long% docstring-long                                           
-                                           :base% base
-                                           :class-key% class-key
-                                           :lisp-name% lisp-name
-                                           :class-tag% tag))))
-        (setf (gethash class-key (state-classes state))
-              (make-instance 'exposed-external-class
-                             :file% (tags:file% tag)
-                             :line% (tags:line% tag)
-                             :package% (tags:package% tag)
-                             :character-offset% (tags:character-offset% tag)
-                             :meta-class% meta-class
-                             :docstring% docstring
-                             :docstring-long% docstring-long                             
-                             :class-key% class-key
-                             :base% base
-                             :lisp-name% lisp-name
-                             :class-tag% tag))))
-  (setf (state-cur-docstring state) nil
-        (state-cur-docstring-long state) nil   
-        (state-cur-priority state) nil
-        (state-cur-meta-class state) nil))
-
-(defmethod interpret-tag ((tag tags:cl-begin-enum-tag) state)
-  (when (state-cur-begin-enum state)
-    (error 'tag-error
-           :message "Unexpected CL_BEGIN_ENUM - previous CL_BEGIN_ENUM at ~a:~d"
-           :message-args (list (file% (state-cur-begin-enum state))
-                               (line% (state-cur-begin-enum state)))
-           :tag tag))
-  (setf (state-cur-begin-enum state)
-        (make-instance 'begin-enum
-          :file% (tags:file% tag)
-          :line% (tags:line% tag)
-          :character-offset% (tags:character-offset% tag)
-          :type% (maybe-namespace-type (state-cur-namespace-tag state)
-                                       (tags:type% tag))
-          :symbol% (maybe-namespace-symbol (state-cur-namespace-tag state)
-                                           (tags:symbol% tag))
-          :description% (tags:description% tag))
-        (state-cur-values state) nil))
-
-(defmethod interpret-tag ((tag tags:cl-value-enum-tag) state)
-  (push (make-instance 'value-enum
-          :file% (tags:file% tag)
-          :line% (tags:line% tag)
-          :character-offset% (tags:character-offset% tag)
-          :symbol% (maybe-namespace-symbol (state-cur-namespace-tag state)
-                                           (tags:symbol% tag))
-          :value% (maybe-namespace-enum (state-cur-namespace-tag state)
-                                        (tags:value% tag)))
-        (state-cur-values state)))
-
-(defmethod interpret-tag ((tag tags:cl-end-enum-tag) state)
-  (let ((end-symbol (maybe-namespace-symbol (state-cur-namespace-tag state)
-                                            (tags:symbol% tag))))
-    (unless (state-cur-begin-enum state)
-      (error 'tag-error :message "Missing BEGIN_ENUM" :tag tag))
-    (unless (state-cur-values state)
-      (error 'tag-error :message "Missing VALUES" :tag tag))
-    (unless (string= (symbol% (state-cur-begin-enum state)) end-symbol)
-      (let ((begin-symbol
-              (maybe-namespace-symbol (state-cur-namespace-tag state)
-                                      (symbol% (state-cur-begin-enum state))))
-            (end-symbol
-              (maybe-namespace-symbol (state-cur-namespace-tag state)
-                                      end-symbol)))
-        (error 'tag-error
-               :message "Mismatch between symbols of CL_BEGIN_ENUM ~a and CL_END_ENUM ~a"
-               :message-args (list begin-symbol end-symbol)
-               :tag tag)))
-    (pushnew (make-instance 'completed-enum
-               :begin-enum% (state-cur-begin-enum state)
-               :values% (state-cur-values state))
-             (state-enums state)
-             :test #'string=
-             :key (lambda (x) (symbol% (begin-enum% x))))
-    (setf (state-cur-begin-enum state) nil
-          (state-cur-values state) nil)))
-
-(defmethod interpret-tag ((tag tags:symbol-tag) state)
-  (let* ((c++-name (or (tags:c++-name% tag) (tags:lisp-name% tag)))
-         (namespace (or (tags:namespace% tag)
-                                  (tags:namespace%
-                                   (let ((nst (gethash (tags:package% tag) (state-package-to-assoc state))))
-                                     (unless nst
-                                       (error "Couldn't find state-package-to-assoc for tag: ~s - did you use a wrong package name like KwPkg?????" tag))
-                                     nst))))
-         (package (or (tags:package% tag)
-                      (tags:package%
-                       (gethash (tags:namespace% tag)
-                                (state-namespace-to-assoc state)))))
-         (lisp-name (tags:lisp-name% tag))
-         (exported (typep tag 'tags:symbol-external-tag))
-         (shadow (typep tag 'tags:symbol-shadow-external-tag))
-         (symbol (make-instance 'expose-symbol
-                   :lisp-name% lisp-name
-                   :c++-name% c++-name
-                   :namespace% namespace
-                   :package% package
-                   :package-str% (gethash package (state-packages state))
-                   :exported% exported
-                   :shadow% shadow)))
-    (check-symbol-against-previous symbol (state-previous-symbols state))
-    (push symbol (state-symbols state))))
-
-(defmethod interpret-tag ((tag tags:cl-initializer-tag) state)
-  (let* ((namespace (tags:namespace% (state-cur-namespace-tag state)))
-         (signature-text (tags:signature-text% tag)))
-    (multiple-value-bind (function-name full-function-name)
-        (extract-function-name-from-signature signature-text tag)
-      (declare (ignore function-name))
-      (pushnew (make-instance 'expose-initializer
-                 :namespace% namespace
-                 :function-name% full-function-name
-                 :file% (tags:file% tag)
-                 :line% (tags:line% tag)
-                 :character-offset% (tags:character-offset% tag))
-               (state-initializers state)
-               :test #'string=
-               :key #'function-name%))))
-
-(defmethod interpret-tag ((tag tags:cl-expose-tag) state)
-  (let* ((namespace (tags:namespace% (state-cur-namespace-tag state)))
-         (signature-text (tags:signature-text% tag)))
-    (multiple-value-bind (function-name full-function-name)
-        (extract-function-name-from-signature signature-text tag)
-      (declare (ignore function-name))
-      (pushnew (make-instance 'expose-expose
-                 :namespace% namespace
-                 :function-name% full-function-name
-                 :file% (tags:file% tag)
-                 :line% (tags:line% tag)
-                 :character-offset% (tags:character-offset% tag))
-               (state-exposes state)
-               :test #'string=
-               :key #'function-name%))))
-
-(defmethod interpret-tag ((tag tags:cl-terminator-tag) state)
-  (let* ((namespace (tags:namespace% (state-cur-namespace-tag state)))
-         (signature-text (tags:signature-text% tag)))
-    (multiple-value-bind (function-name full-function-name)
-        (extract-function-name-from-signature signature-text tag)
-      (declare (ignore function-name))
-      (pushnew (make-instance 'expose-terminator
-                 :namespace% namespace
-                 :function-name% full-function-name
-                 :file% (tags:file% tag)
-                 :line% (tags:line% tag)
-                 :character-offset% (tags:character-offset% tag))
-               (state-terminators state)
-               :test #'string=
-               :key #'function-name%))))
- 
-(defmethod interpret-tag ((tag tags:cl-pregcstartup-tag) state)
-  (let* ((namespace (tags:namespace% (state-cur-namespace-tag state)))
-         (signature-text (tags:signature-text% tag)))
-    (multiple-value-bind (function-name full-function-name)
-        (extract-function-name-from-signature signature-text tag)
-      (declare (ignore function-name))
-      (pushnew (make-instance 'expose-pregcstartup
-                 :namespace% namespace
-                 :function-name% full-function-name
-                 :file% (tags:file% tag)
-                 :line% (tags:line% tag)
-                 :character-offset% (tags:character-offset% tag))
-               (state-pregcstartups state)
-               :test #'string=
-               :key #'function-name%))))
-
-(defun interpret-kind-tag (tag state table)
-  (let ((kind (make-instance 'kind :tag% tag))
-        (key (tags:stamp-key tag)))
-    (unless (gethash key table)
-      (setf (gethash key table) kind))
-    (setf (state-cur-kind state) kind)
-    ;; Inner records (fixed-field, variable-*) are now nested in the
-    ;; kind-tag's :contains slot rather than appearing as sibling
-    ;; top-level tags.  Dispatch them here so the existing per-class
-    ;; interpret-tag methods (which read state-cur-kind) keep working.
+(defun interpret-kind-tag (tag)
+  (let ((kind (make-instance 'kind :tag% tag)))
+    ;; Inner records (fixed-field, variable-*) are nested in the
+    ;; kind-tag's :contains slot.
     (dolist (child (tags:contains tag))
-      (interpret-tag child state))
-    (setf (state-cur-kind state) nil)))
-(defmethod interpret-tag ((tag tags:class-kind) state)
-  (interpret-kind-tag tag state (state-classes state)))
-(defmethod interpret-tag ((tag tags:templated-kind) state)
-  (interpret-kind-tag tag state (state-classes state)))
-(defmethod interpret-tag ((tag tags:container-kind) state)
-  (interpret-kind-tag tag state (state-gc-managed-types state)))
-(defmethod interpret-tag ((tag tags:bitunit-container-kind) state)
-  (interpret-kind-tag tag state (state-gc-managed-types state)))
+      (interpret-tag child kind))
+    kind))
 
-(defmethod interpret-tag ((tag tags:fixed-field) state)
-  (let ((kind (state-cur-kind state)))
-    (assert (not (null kind)))
-    (assert (null (variable-info% kind)))
-    (setf (fixed-fields% kind) (nconc (fixed-fields% kind) (list tag)))))
+(defmethod interpret-tag ((tag tags:fixed-field) kind)
+  (assert (null (variable-info% kind)))
+  (setf (fixed-fields% kind) (nconc (fixed-fields% kind) (list tag))))
 
-(defmethod interpret-tag ((tag tags:variable-bit-array0) state)
-  (let ((kind (state-cur-kind state)))
-    (assert (not (null kind)))
-    (assert (null (variable-info% kind)))
-    (setf (variable-info% kind) tag)))
-(defmethod interpret-tag ((tag tags:variable-array0) state)
-  (let ((kind (state-cur-kind state)))
-    (assert (not (null kind)))
-    (assert (null (variable-info% kind)))
-    (setf (variable-info% kind) tag)))
-(defmethod interpret-tag ((tag tags:variable-capacity) state)
-  (let ((kind (state-cur-kind state)))
-    (assert (not (null kind)))
-    (assert (not (null (variable-info% kind))))
-    (assert (null (variable-capacity% kind)))
-    (setf (variable-capacity% kind) tag)))
-(defmethod interpret-tag ((tag tags:variable-field) state)
-  (let ((kind (state-cur-kind state)))
-    (assert (not (null kind)))
-    (assert (not (null (variable-info% kind))))
-    (assert (not (null (variable-capacity% kind))))
-    (assert (listp (variable-fields% kind)))
-    (setf (variable-fields% kind) (nconc (variable-fields% kind) (list tag)))))
-(defmethod interpret-tag ((tag tags:variable-field-only) state)
-  (let ((kind (state-cur-kind state)))
-    (assert (not (null kind)))
-    (assert (not (null (variable-info% kind))))
-    (assert (not (null (variable-capacity% kind))))
-    (assert (null (variable-fields% kind)))
-    (setf (variable-fields% kind) tag)))
-
-
-(defun interpret-tags (tags)
-  "* Arguments
-- tags :: A list of tags.
-* Description
-This interprets the tags and generates objects that are used to generate code."
-  (declare (optimize (debug 3)))
-  (let ((source-info (gather-source-files tags)))
-    (calculate-character-offsets source-info))
-  (let ((state (make-tag-interpreter-state)))
-    (dolist (tag tags)
-      (progn
-        (interpret-tag tag state))
-      #+(or)(handler-case (progn
-                            (format t "interpret-tag: ~a~%" (class-of tag))
-                            (format t "  details : ~s~%" tag)
-                            (interpret-tag tag state))
-              (error (e)
-                (error "While parsing tag from ~a:~d~%ERROR ~a~%TAG: ~s~%"
-                       (tags:file% tag)
-                       (tags:line% tag)
-                       e
-                       tag))))
-    (calculate-class-stamps-and-flags
-     (state-classes state) (state-gc-managed-types state))
-    (values (order-packages-by-use (state-packages-to-create state))
-            (state-functions state)
-            (state-setf-functions state)
-            (state-symbols state)
-            (state-classes state)
-            (state-gc-managed-types state)
-            (state-enums state)
-            (state-pregcstartups state)
-            (state-initializers state)
-            (state-exposes state)
-            (state-terminators state)
-            (state-forwards state))))
+(defmethod interpret-tag ((tag tags:variable-bit-array0) kind)
+  (assert (null (variable-info% kind)))
+  (setf (variable-info% kind) tag))
+(defmethod interpret-tag ((tag tags:variable-array0) kind)
+  (assert (null (variable-info% kind)))
+  (setf (variable-info% kind) tag))
+(defmethod interpret-tag ((tag tags:variable-capacity) kind)
+  (assert (not (null (variable-info% kind))))
+  (assert (null (variable-capacity% kind)))
+  (setf (variable-capacity% kind) tag))
+(defmethod interpret-tag ((tag tags:variable-field) kind)
+  (assert (not (null (variable-info% kind))))
+  (assert (not (null (variable-capacity% kind))))
+  (assert (listp (variable-fields% kind)))
+  (setf (variable-fields% kind) (nconc (variable-fields% kind) (list tag))))
+(defmethod interpret-tag ((tag tags:variable-field-only) kind)
+  (assert (not (null (variable-info% kind))))
+  (assert (not (null (variable-capacity% kind))))
+  (assert (null (variable-fields% kind)))
+  (setf (variable-fields% kind) tag))

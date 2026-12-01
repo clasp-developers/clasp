@@ -1,5 +1,6 @@
 (in-package #:cmp)
 
+(defparameter +cxx-data-structures-info+ (llvm-sys:cxx-data-structures-info))
 (defun get-cxx-data-structure-info (name &optional (info +cxx-data-structures-info+))
   (let ((find (assoc name info)))
     (or find (error "Could not find ~a in cxx-data-structures-info --> ~s~%" name info))

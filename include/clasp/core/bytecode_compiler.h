@@ -18,7 +18,11 @@ using namespace core;
 FORWARD(Cfunction);
 FORWARD(LexicalInfo);
 class LexicalInfo_O : public General_O {
-  LISP_CLASS(comp, CompPkg, LexicalInfo_O, "LexicalInfo", General_O);
+  // The scraper doesn't know about `using namespace core` so we need to explicitly
+  // qualify the namespace here. This only matters for imprecise builds, since in
+  // a precise build, we have access to the analyzer sif which does know about
+  // proper namespacing.
+  LISP_CLASS(comp, CompPkg, LexicalInfo_O, "LexicalInfo", core::General_O);
 
 public:
   uint16_t _frame_index;
@@ -62,7 +66,7 @@ public:
 };
 
 class VarInfo_O : public General_O {
-  LISP_ABSTRACT_CLASS(comp, CompPkg, VarInfo_O, "VarInfo", General_O);
+  LISP_ABSTRACT_CLASS(comp, CompPkg, VarInfo_O, "VarInfo", core::General_O);
 };
 
 FORWARD(LexicalVarInfo);
@@ -199,7 +203,7 @@ typedef std::variant<NoVarInfoV, LexicalVarInfoV, SpecialVarInfoV, SymbolMacroVa
 
 FORWARD(SpecialOperatorInfo);
 class SpecialOperatorInfo_O : public General_O {
-  LISP_CLASS(comp, CompPkg, SpecialOperatorInfo_O, "SpecialOperatorInfo", General_O);
+  LISP_CLASS(comp, CompPkg, SpecialOperatorInfo_O, "SpecialOperatorInfo", core::General_O);
 public:
   SpecialOperatorInfo_O() = default;
   CL_LISPIFY_NAME(SpecialOperatorInfo/make)
@@ -213,7 +217,7 @@ struct SpecialOperatorInfoV {};
 
 FORWARD(FunInfo);
 class FunInfo_O : public General_O {
-  LISP_ABSTRACT_CLASS(comp, CompPkg, FunInfo_O, "FunInfo", General_O);
+  LISP_ABSTRACT_CLASS(comp, CompPkg, FunInfo_O, "FunInfo", core::General_O);
 public:
   enum class InlineStatus { NONE, INLINE, NOTINLINE };
 
@@ -401,7 +405,7 @@ typedef std::variant<NoFunInfoV, GlobalFunInfoV, LocalFunInfoV, GlobalMacroInfoV
 FORWARD(BlockInfo);
 FORWARD(Label);
 class BlockInfo_O : public General_O {
-  LISP_CLASS(comp, CompPkg, BlockInfo_O, "BlockInfo", General_O);
+  LISP_CLASS(comp, CompPkg, BlockInfo_O, "BlockInfo", core::General_O);
 
 public:
   LexicalInfo_sp _lex;
@@ -421,7 +425,7 @@ public:
 
 FORWARD(TagInfo);
 class TagInfo_O : public General_O {
-  LISP_CLASS(comp, CompPkg, TagInfo_O, "TagInfo", General_O);
+  LISP_CLASS(comp, CompPkg, TagInfo_O, "TagInfo", core::General_O);
 
 public:
   LexicalInfo_sp _lex;
@@ -439,7 +443,7 @@ public:
 FORWARD(Lexenv);
 class Context; // forward decl
 class Lexenv_O : public General_O {
-  LISP_CLASS(comp, CompPkg, Lexenv_O, "Lexenv", General_O);
+  LISP_CLASS(comp, CompPkg, Lexenv_O, "Lexenv", core::General_O);
 
 public:
   T_sp _vars;
@@ -598,7 +602,7 @@ public:
 
 FORWARD(Annotation);
 class Annotation_O : public General_O {
-  LISP_ABSTRACT_CLASS(comp, CompPkg, Annotation_O, "Annotation", General_O);
+  LISP_ABSTRACT_CLASS(comp, CompPkg, Annotation_O, "Annotation", core::General_O);
 
 public:
   // The cfunction containing this annotation.
@@ -896,7 +900,7 @@ public:
 // LOAD-TIME-VALUE form.
 FORWARD(LoadTimeValueInfo);
 class LoadTimeValueInfo_O : public General_O {
-  LISP_CLASS(comp, CompPkg, LoadTimeValueInfo_O, "LoadTimeValueInfo", General_O);
+  LISP_CLASS(comp, CompPkg, LoadTimeValueInfo_O, "LoadTimeValueInfo", core::General_O);
 
 public:
   LoadTimeValueInfo_O(T_sp form, bool read_only_p) : _form(form), _read_only_p(read_only_p) {}
@@ -929,7 +933,7 @@ public:
 // constants... which isn't terribly likely, but better safe than sorry.
 FORWARD(ConstantInfo)
 class ConstantInfo_O : public General_O {
-  LISP_CLASS(comp, CompPkg, ConstantInfo_O, "ConstantInfo", General_O);
+  LISP_CLASS(comp, CompPkg, ConstantInfo_O, "ConstantInfo", core::General_O);
 
 public:
   ConstantInfo_O(T_sp value) : _value(value) {}
@@ -951,7 +955,7 @@ public:
 // serializable. Also avoids redundancy across FASLs.
 FORWARD(NamedConstantInfo)
 class NamedConstantInfo_O : public General_O {
-  LISP_CLASS(comp, CompPkg, NamedConstantInfo_O, "NamedConstantInfo", General_O);
+  LISP_CLASS(comp, CompPkg, NamedConstantInfo_O, "NamedConstantInfo", core::General_O);
 
 public:
   NamedConstantInfo_O(Symbol_sp name, T_sp value) : _name(name), _value(value) {}
@@ -978,7 +982,7 @@ public:
 // function cell.
 FORWARD(FunctionCellInfo)
 class FunctionCellInfo_O : public General_O {
-  LISP_CLASS(comp, CompPkg, FunctionCellInfo_O, "FunctionCellInfo", General_O);
+  LISP_CLASS(comp, CompPkg, FunctionCellInfo_O, "FunctionCellInfo", core::General_O);
 
 public:
   FunctionCellInfo_O(T_sp fname) : _fname(fname) {}
@@ -998,7 +1002,7 @@ public:
 // Ditto, but for variables.
 FORWARD(VariableCellInfo)
 class VariableCellInfo_O : public General_O {
-  LISP_CLASS(comp, CompPkg, VariableCellInfo_O, "VariableCellInfo", General_O);
+  LISP_CLASS(comp, CompPkg, VariableCellInfo_O, "VariableCellInfo", core::General_O);
 
 public:
   VariableCellInfo_O(Symbol_sp vname) : _vname(vname) {}
@@ -1021,7 +1025,7 @@ public:
 // needed for portable VM stuff.
 FORWARD(EnvInfo)
 class EnvInfo_O : public General_O {
-  LISP_CLASS(comp, CompPkg, EnvInfo_O, "EnvInfo", General_O);
+  LISP_CLASS(comp, CompPkg, EnvInfo_O, "EnvInfo", core::General_O);
 public:
   CL_LISPIFY_NAME(EnvInfo/make)
   CL_DEF_CLASS_METHOD
@@ -1035,7 +1039,7 @@ public:
 FORWARD(InlineFunctionInfo)
 class InlineFunctionInfo_O : public General_O {
   LISP_CLASS(comp, CompPkg, InlineFunctionInfo_O, "InlineFunctionInfo",
-             General_O);
+             core::General_O);
 
 public:
   InlineFunctionInfo_O(T_sp fname, T_sp data) : _fname(fname), _data(data) {}
@@ -1058,7 +1062,7 @@ public:
 };
 
 class Module_O : public General_O {
-  LISP_CLASS(comp, CompPkg, Module_O, "Module", General_O);
+  LISP_CLASS(comp, CompPkg, Module_O, "Module", core::General_O);
 
 public:
   ComplexVector_T_sp _cfunctions;
@@ -1112,7 +1116,7 @@ public:
 };
 
 class Cfunction_O : public General_O {
-  LISP_CLASS(comp, CompPkg, Cfunction_O, "Cfunction", General_O);
+  LISP_CLASS(comp, CompPkg, Cfunction_O, "Cfunction", core::General_O);
 
 public:
   Module_sp _module;
@@ -1227,7 +1231,7 @@ public:
 // link-loader since the intermediate is unnecessary.
 FORWARD(LinkedModule);
 class LinkedModule_O : public General_O {
-  LISP_CLASS(comp, CompPkg, LinkedModule_O, "LinkedModule", General_O);
+  LISP_CLASS(comp, CompPkg, LinkedModule_O, "LinkedModule", core::General_O);
 
 public:
   SimpleVector_byte8_t_sp _bytecode; // resolved
@@ -1260,7 +1264,7 @@ public:
 };
 
 class LinkedFunction_O : public General_O {
-  LISP_CLASS(comp, CompPkg, LinkedFunction_O, "LinkedFunction", General_O);
+  LISP_CLASS(comp, CompPkg, LinkedFunction_O, "LinkedFunction", core::General_O);
 
 public:
   FunctionDescription_sp _FunctionDescription;

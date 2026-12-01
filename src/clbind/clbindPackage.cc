@@ -57,9 +57,6 @@ void ClbindExposer_O::expose(core::LispPtr lisp, core::Exposer_O::WhatToExpose w
     //	    initialize_clbind();
   }; break;
   case candoGlobals: {
-    list<string> nicknames;
-    list<string> usePackages = {"COMMON-LISP" /*, "CLOS"*/, ClbindPkg};
-    _lisp->makePackage("SB-BSD-CLBIND", nicknames, usePackages);
     initialize_clbind();
   }; break;
   case pythonClasses:

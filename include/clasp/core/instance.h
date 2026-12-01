@@ -83,11 +83,11 @@ namespace core {
 
 class Instance_O : public General_O {
   LISP_CLASS(core, CorePkg, Instance_O, "Instance", General_O);
-  // Store the stamp in slot 0 - so offset all the other slots
   // These must be exposed in core__class_slot_sanity_check()
 #define NUMBER_OF_SPECIALIZER_SLOTS 3
 #define CLASS_SLOT_OFFSET NUMBER_OF_SPECIALIZER_SLOTS
   typedef enum {
+    REF_SPECIALIZER_DIRECT_METHODS = 0,
     REF_SPECIALIZER_CALL_HISTORY_GENERIC_FUNCTIONS = 1,
     REF_SPECIALIZER_MUTEX = 2,
     REF_CLASS_CLASS_NAME = (0 + CLASS_SLOT_OFFSET),

@@ -4,7 +4,7 @@
   :author "Christian Schafmeister <chris.schaf@verizon.net>"
   :licence "LGPL-3.0"
   :depends-on (#:clang-tool
-               #:clasp-scraper)
+               #:clasp-layout-tags)
   :serial t
   :components ((:file "packages")
                (:file "clasp-analyzer")))

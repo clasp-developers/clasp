@@ -32,6 +32,14 @@ THE SOFTWARE.
 PACKAGE_USE("COMMON-LISP");
 NAMESPACE_PACKAGE_ASSOCIATION(sockets, SocketsPkg, "SOCKETS-INTERNAL");
 
+// KLUDGE: NAMESPACE_PACKAGE_ASSOCIATION needs a namespace.
+// We don't really need a namespace for SB-BSD-SOCKETS since it doesn't have anything
+// defined in C++, but we give it one just for NAMESPACE_PACKAGE_ASSOCIATION.
+namespace sb_bsd_sockets {};
+PACKAGE_USE("COMMON-LISP");
+PACKAGE_USE("SOCKETS-INTERNAL");
+NAMESPACE_PACKAGE_ASSOCIATION(sb_bsd_sockets, SbBsdSocketsPkg, "SB-BSD-SOCKETS");
+
 namespace sockets {
 
 class SocketsExposer_O : public core::Exposer_O {

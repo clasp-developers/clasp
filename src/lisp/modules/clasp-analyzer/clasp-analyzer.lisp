@@ -800,6 +800,18 @@ to expose to C++.
                            :elements-base arg0-ctype
                            :elements (ensure-list (linearize-class-layout-impl arg0-ctype arg0-ctype analysis)))))))
 
+(defmethod linearize-class-layout-impl ((x gcvector-moveable-ctype) base analysis)
+  (let ((nodes (call-next-method)))
+    (let* ((arguments (gcvector-moveable-ctype-arguments x))
+           (arg0 (find 0 arguments :test #'eql :key #'gc-template-argument-index))
+           (arg0-ctype (gc-template-argument-ctype arg0)))
+      (list (make-instance 'gcvector-offset
+                           :base base
+                           :fixed-fields nodes
+                           :offset-type arg0-ctype
+                           :elements-base arg0-ctype
+                           :elements (ensure-list (linearize-class-layout-impl arg0-ctype arg0-ctype analysis)))))))
+
 (defmethod linearize-class-layout-impl ((x gcbitunitarray-moveable-ctype) base analysis)
   (declare (ignore analysis))
   (let ((nodes (call-next-method)))
@@ -2754,7 +2766,7 @@ Pointers to these objects are fixed in the scanner or they must be roots."
                                   (cond ((< da db) t)
                                         ((> da db) nil)
                                         (t (string< (stamp-key a) (stamp-key b)))))))))
-    (cscrape:write-sif-file (list* (tag-for-namespace-names (analysis-forwards analysis))
+    (tags:write-sif-file (list* (tag-for-namespace-names (analysis-forwards analysis))
                                    ;; Each species-tags emitter now returns either a one-element
                                    ;; list (a kind-tag with its inner records nested under :contains)
                                    ;; or nil (for abstract-species stamps, whose default tags fn is

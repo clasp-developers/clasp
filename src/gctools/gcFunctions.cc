@@ -955,22 +955,22 @@ bool debugging_configuration(bool setFeatures, bool buildReport, stringstream& s
 
   bool use_compile_file_parallel = false;  
 #ifdef USE_COMPILE_FILE_PARALLEL
-  INTERN_(comp, STARuse_compile_file_parallelSTAR)->defparameter(_lisp->_true());
+  CL_DEFPARAMETER(comp, STARuse_compile_file_parallelSTAR, _lisp->_true());
   use_compile_file_parallel = true;
 #else
-  INTERN_(comp, STARuse_compile_file_parallelSTAR)->defparameter(nil<core::T_O>());
+  CL_DEFPARAMETER(comp, STARuse_compile_file_parallelSTAR, nil<core::T_O>());
 #endif
   if (buildReport)
     ss << (fmt::format("USE_COMPILE_FILE_PARALLEL = {}\n", use_compile_file_parallel ? "**DEFINED**" : "undefined"));
 
   bool default_native = false;
 #ifdef USE_DEFAULT_NATIVE
-  INTERN_(comp, STARcompile_nativeSTAR)->defparameter(_lisp->_true());
-  INTERN_(comp, STARcompile_file_nativeSTAR)->defparameter(_lisp->_true());
+  CL_DEFPARAMETER(comp, STARcompile_nativeSTAR, _lisp->_true());
+  CL_DEFPARAMETER(comp, STARcompile_file_nativeSTAR, _lisp->_true());
   default_native = true;
 #else
-  INTERN_(comp, STARcompile_nativeSTAR)->defparameter(nil<core::T_O>());
-  INTERN_(comp, STARcompile_file_nativeSTAR)->defparameter(nil<core::T_O>());
+  CL_DEFPARAMETER(comp, STARcompile_nativeSTAR, nil<core::T_O>());
+  CL_DEFPARAMETER(comp, STARcompile_file_nativeSTAR, nil<core::T_O>());
 #endif
   if (buildReport)
     ss << (fmt::format("USE_DEFAULT_NATIVE = {}\n", default_native ? "**DEFINED**" : "undefined"));
