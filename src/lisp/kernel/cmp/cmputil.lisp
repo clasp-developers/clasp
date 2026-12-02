@@ -103,6 +103,34 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Similar stuff for types & classes.
+;;; "unknown type" warnings can be signaled by compiler macros on typep, coerce, etc.
+
+(defvar *global-type-defs*)
+(defvar *global-type-refs*)
+
+(defun make-global-type-defs-table () (make-hash-table :test #'equal))
+(defun make-global-type-refs-table ()
+  (make-hash-table :test #'equal :thread-safe t))
+
+(defstruct global-type-def name)
+(defstruct global-type-ref
+  name
+  source-pos-info)
+
+(defun register-global-type-def (type name)
+  (declare (ignore type)) ; either TYPE or CLASS, could be used later, idk
+  (when (boundp '*global-type-defs*)
+    (setf (gethash name *global-type-defs*)
+          (make-global-type-def :name name))))
+
+(defun register-global-type-ref (name &optional (origin (ext:current-source-location)))
+  (when (boundp '*global-type-refs*)
+    (push (make-global-type-ref :name name :source-pos-info origin)
+          (gethash name *global-type-refs* nil))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Stuff for taking care of the second & third return values
 ;;; of COMPILE, COMPILE-FILE, etc.
 

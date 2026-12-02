@@ -33,6 +33,17 @@
   (signal 'maclina.compile:resolve-function :name name)
   (values))
 
+(defun cmp::register-global-type-def (type name)
+  (declare (ignore type))
+  ;; Unlike with function defs, we can assume that whatever's calling this function
+  ;; is already making the type known to the compiler, either because DEFTYPE does
+  ;; that at compile time or because DEFCLASS sets a class-info.
+  ;; That's why there's nothing like the NOTE-FUNCTION above.
+  (signal 'maclina.compile:resolve-type :name name))
+(defun cmp::register-global-type-ref (name &optional source)
+  (maclina.compile:warn-unknown 'maclina.compile:unknown-type
+                                :name name :source source))
+
 (defmethod common-macro-definitions::output-stream-from-string-function-name
     ((client client))
   'core::make-string-output-stream-from-string)
@@ -446,6 +457,8 @@
                        core::find-declarations core:process-declarations
                        core::dm-too-many-arguments core::dm-too-few-arguments
                        cmp::register-global-function-def
+                       cmp::register-global-type-def
+                       cmp::register-global-type-ref
                        ext:setf-expander (setf ext:setf-expander)
                        mp::atomic-expander (setf mp::atomic-expander)
                        ext:parse-macro

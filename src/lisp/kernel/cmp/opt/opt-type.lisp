@@ -420,9 +420,7 @@
               `(subclassp (class-of object) ,type))
              ;; We know nothing.
              (t
-              ;; NOTE: In cclasp cleavir will wrap this with better source info.
-              (when (fboundp 'cmp:warn-undefined-type)
-                (cmp:warn-undefined-type nil type))
+              (cmp::register-global-type-ref head)
               (default)))))))))
 ) ; eval-when
 

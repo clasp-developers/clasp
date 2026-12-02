@@ -98,6 +98,7 @@ expansion function is called with no argument.
 The doc-string DOC, if supplied, is saved as a TYPE doc and can be retrieved
 by (documentation 'NAME 'type)."
   `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (cmp::register-global-type-def 'type ',name)
      (setf (ext:type-expander ',name)
            ,(ext:parse-deftype name lambda-list body env))
      ',name))

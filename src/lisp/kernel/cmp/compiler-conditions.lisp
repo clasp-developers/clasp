@@ -418,6 +418,8 @@ Abandoning further work on it and moving on."
       (let ((*active-protection* t)
             (*global-function-defs* (make-global-function-defs-table))
             (*global-function-refs* (make-global-function-refs-table))
+            (*global-type-defs* (make-global-type-defs-table))
+            (*global-type-refs* (make-global-type-refs-table))
             (*compiler-error-count* 0)
             (*compiler-warning-count* 0)
             (*compiler-style-warning-count* 0)
@@ -442,7 +444,17 @@ Abandoning further work on it and moving on."
                    (warn 'undefined-function-warning
                          :name name
                          :origin (global-function-ref-source-pos-info ref)))))
-             *global-function-refs*)))
+             *global-function-refs*)
+    (maphash (lambda (name refs)
+               ;; FIXME: similar to above, environment problem
+               (unless (or (find-class name nil)
+                         (ext:type-expander name)
+                         (gethash name *global-type-defs*))
+                 (dolist (ref refs)
+                   (warn 'undefined-type-warning
+                         :name name
+                         :origin (global-type-ref-source-pos-info ref)))))
+             *global-type-refs*)))
 
 (defun compilation-unit-finished (abortedp)
   (signal-undefinedness-warnings)

@@ -755,7 +755,8 @@ because it contains a reference to the undefined class~%  ~A"
       `(progn
          (eval-when (:compile-toplevel)
            ,@(gen-note-accessors slots)
-           (setf (core::class-info ',name) t))
+           (setf (core::class-info ',name) t)
+           (cmp::register-global-type-def 'class ',name))
          (eval-when (:load-toplevel :execute)
            (ensure-class ',name :direct-superclasses ',superclasses
                          :direct-slots ,parsed-slots

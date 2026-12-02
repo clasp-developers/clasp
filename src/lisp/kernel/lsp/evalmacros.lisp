@@ -178,8 +178,6 @@ VARIABLE doc and can be retrieved by (DOCUMENTATION 'SYMBOL 'VARIABLE)."
             (inlinep (eq 'inline (inline-status name env))))
        `(progn 
           (eval-when (:compile-toplevel)
-            ;; this function won't be ready for a while, but it's okay as there's no
-            ;; compiler to run :compile-toplevel forms anyway.
             (cmp::register-global-function-def 'defun ',name)
             ,@(when inlinep
                 `((setf (inline-data ',name)
