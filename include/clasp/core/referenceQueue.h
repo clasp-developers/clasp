@@ -72,7 +72,7 @@ private:
     T_sp mhead = head.load(std::memory_order_relaxed);
     do {
       ref->next = mhead;
-    } while (!head.compare_exchange_weak(mhead, ref, std::memory_order_relaxed));
+    } while (!head.compare_exchange_weak(mhead, ref, std::memory_order_release, std::memory_order_relaxed));
     head.notify_one();
   }
 

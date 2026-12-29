@@ -43,7 +43,7 @@ CL_DEFMETHOD QueueableWeakReference_sp ReferenceQueue_O::poll() {
     // to grab the lock is either polling (in which case they get in line) or
     // removing (in which case the queue is empty and they can return immediately).
     BEGIN_PARK {
-      head.wait(nil<T_O>(), std::memory_order_relaxed);
+      head.wait(nil<T_O>(), std::memory_order_acquire);
     } END_PARK;
     // We have the lock and there's something in the queue.
     T_sp r = dequeue();
@@ -72,10 +72,10 @@ CL_DEFMETHOD T_sp ReferenceQueue_O::remove() {
 T_sp ReferenceQueue_O::dequeue()  {
   // First, if the queue head is the tail (the queue only has one element)
   // see if we can dequeue before a GC worker adds anything else.
-  T_sp th = head.load(std::memory_order_relaxed);
+  T_sp th = head.load(std::memory_order_acquire);
   if (th.isA<QueueableWeakReference_O>()) {
     if (th.as_unsafe<QueueableWeakReference_O>()->next.nilp()) {
-      if (head.compare_exchange_strong(th, nil<T_O>(), std::memory_order_relaxed))
+      if (head.compare_exchange_strong(th, nil<T_O>(), std::memory_order_acq_rel, std::memory_order_acquire))
         // done!
         return th;
       // We hold the lock, so we're the only ones dequeuing.
