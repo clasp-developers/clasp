@@ -517,8 +517,8 @@ void allocation_profiler_record(uint32_t stamp_wtag,
   // overlooking an active writer, while the epoch rejects delayed calls
   // belonging to an older session.
   g_active_allocation_writers.fetch_add(
-    1, std::memory_order_acq_rel);
-  if (!g_allocation_running.load(std::memory_order_acquire) ||
+    1, std::memory_order_seq_cst);
+  if (!g_allocation_running.load(std::memory_order_seq_cst) ||
       session_epoch !=
         g_allocation_session_epoch.load(std::memory_order_acquire)) {
     g_active_allocation_writers.fetch_sub(
@@ -681,9 +681,9 @@ void allocation_profiler_stop() {
   if (!g_allocation_running.load(std::memory_order_acquire))
     return;
 
-  g_allocation_running.store(false, std::memory_order_release);
+  g_allocation_running.store(false, std::memory_order_seq_cst);
   while (g_active_allocation_writers.load(
-           std::memory_order_acquire) != 0)
+           std::memory_order_seq_cst) != 0)
     std::this_thread::yield();
 }
 
